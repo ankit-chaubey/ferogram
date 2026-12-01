@@ -1,6 +1,9 @@
 /*
- * Copyright (c) 2026 Ankit Chaubey <ankitchaubey.dev@gmail.com>
+ * Copyright (c) 2024-2026 Ankit Chaubey <ankitchaubey.dev@gmail.com>
  * https://github.com/ankit-chaubey
+ *
+ * Portions copyright 2020 - developers of the `grammers` project.
+ * Derived from https://github.com/Lonami/grammers (Lonami).
  *
  * Project: ferogram
  * Website: https://ferogram.dev

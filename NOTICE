@@ -1,0 +1,44 @@
+ferogram
+Copyright (c) 2024-2026 Ankit Chaubey
+
+Why ferogram exists
+-------------------
+ferogram was not started as another MTProto library. It grew out of
+years of patches, modifications and experiments on top of other
+libraries, mostly in Python and Go. I forked them, changed them for my
+own needs, and kept carrying those changes until syncing with upstream
+became too painful. At some point it was simpler to write my own, so I
+could understand every layer and change it quickly. Rust also made it
+easier to run on Android and to expose things cleanly to Python.
+
+The longer story is on the wiki:
+https://github.com/ankit-chaubey/ferogram/wiki/Why-ferogram%3F
+
+Thanks to open source
+---------------------
+A lot of ideas and implementations in ferogram were learned from, or
+inspired by, the libraries I used and read along the way, and by
+Telegram Desktop (tdesktop). Thank you to every open source project and
+maintainer behind them. Bug reports and feedback from the community
+have also shaped ferogram, MTProxy support being one example.
+
+Derived code
+------------
+Parts of ferogram are derived from grammers
+(https://github.com/Lonami/grammers), Copyright (c) 2021 Lonami
+<gh@lonami.dev>, used under the MIT or Apache-2.0 license. Thanks to
+Lonami for the work.
+
+Files with portions derived from grammers:
+
+ferogram-msgbox      lib.rs, adaptor.rs, defs.rs, tests.rs
+                     (from grammers-session, message_box)
+ferogram-tl-types    lib.rs, serialize.rs, deserialize.rs
+ferogram-tl-parser   errors.rs, tl/parameter.rs, tl/ty.rs,
+                     tl/parameter_type.rs, tl/definition.rs
+ferogram-crypto      aes.rs, auth_key.rs, factorize.rs, rsa.rs
+ferogram-mtproto     authentication.rs
+ferogram             reactions.rs
+
+Each of these files also carries a note in its header. The original
+license texts are in LICENSE-MIT and LICENSE-APACHE.
