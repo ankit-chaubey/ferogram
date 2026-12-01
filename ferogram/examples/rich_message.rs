@@ -130,7 +130,7 @@ $$
 
 ---
 
-_Sent by ferogram. See docs/src/messaging/rich-messages.md for the full syntax reference._
+_Sent by ferogram. See book.ferogram.dev/messaging/rich-messages.html for the full syntax reference._
 "##;
 
     let blocks = parse_rich_markdown(article.trim());

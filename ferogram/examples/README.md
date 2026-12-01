@@ -228,7 +228,7 @@ cargo run --features e2e --example secret_chat
 
 The chat becomes ready once the other side accepts. A secret chat belongs to one device, as in Telegram itself. Chats are stored in `e2e.e2e` next to the session file, so they survive restarts. Only works with users, not bots.
 
-For a walkthrough of the API, see the [secret chats guide](../../docs/src/advanced/secret-chats.md).
+For a walkthrough of the API, see the [secret chats guide](https://book.ferogram.dev/advanced/secret-chats.html).
 
 ---
 

@@ -243,7 +243,7 @@ let e2e = E2eClient::for_session(client.clone(), "mybot.session")?;
 let chat_id = e2e.request_secret_chat("@username").await?;
 ```
 
-Feed updates in with `e2e.handle_client_update(&update)` and send with `e2e.send_text(chat_id, "hello", 0)`. See the [`secret_chat` example](examples/README.md#secret_chatrs) and the [secret chats guide](../docs/src/advanced/secret-chats.md).
+Feed updates in with `e2e.handle_client_update(&update)` and send with `e2e.send_text(chat_id, "hello", 0)`. See the [`secret_chat` example](examples/README.md#secret_chatrs) and the [secret chats guide](https://book.ferogram.dev/advanced/secret-chats.html).
 
 ## Voice and video calls
 

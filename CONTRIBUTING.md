@@ -57,7 +57,7 @@ Unit tests live alongside the source (`#[cfg(test)]` blocks). Integration tests 
 
 - Fix typos, unclear wording, or outdated examples in any `.md` file
 - Improve inline doc comments in the Rust source
-- Add a new documentation page under `docs/src/`
+- Add a new documentation page under `src/` on the `docs` branch
 
 ### Reporting bugs and requesting features
 
