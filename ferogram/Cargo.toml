@@ -44,6 +44,7 @@ mp4            = { version = "0.14", optional = true }
 sha2           = "0.11.0"
 regex          = "1.5.5"
 futures        = "0.3"
+lofty = { version = "0.25.5", optional = true }
 
 [features]
 default = []
@@ -53,6 +54,9 @@ derive          = ["dep:ferogram-derive"]
 sqlite-session  = ["ferogram-session/sqlite-session"]
 ## Enable experimental transfer APIs (e.g. resumable transfers). Pulls in mp4.
 experimental    = ["dep:mp4"]
+## Read title, artist, duration and embedded cover art from audio files on
+## upload (via lofty) and use them when sending as audio or voice.
+metadata        = ["dep:lofty"]
 ## Persist sessions via libSQL (local file or embedded replica).
 libsql-session  = ["ferogram-session/libsql-session"]
 ## Persist sessions via a remote libSQL/Turso server, with replication.
