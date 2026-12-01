@@ -13,6 +13,7 @@
  */
 
 use crate::DcEntry;
+use crate::metadata::MediaMeta;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
@@ -312,6 +313,8 @@ pub struct UploadedFile {
     pub(crate) inner: tl::enums::InputFile,
     pub(crate) mime_type: String,
     pub(crate) name: String,
+    /// Attributes used when this file is sent as audio, voice or video.
+    pub(crate) meta: MediaMeta,
 }
 
 impl UploadedFile {
@@ -321,7 +324,46 @@ impl UploadedFile {
             inner,
             mime_type,
             name,
+            meta: MediaMeta::default(),
         }
+    }
+
+    /// Metadata attached to this file (read from the file when the
+    /// `metadata` feature is on, plus anything set through the setters below).
+    pub fn meta(&self) -> &MediaMeta {
+        &self.meta
+    }
+
+    /// Set the audio title. Overrides anything read from the file.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.meta.title = Some(title.into());
+        self
+    }
+
+    /// Set the audio performer (artist). Overrides anything read from the file.
+    pub fn performer(mut self, performer: impl Into<String>) -> Self {
+        self.meta.performer = Some(performer.into());
+        self
+    }
+
+    /// Set the duration in seconds for audio, voice or video.
+    pub fn duration(mut self, seconds: f64) -> Self {
+        self.meta.duration = Some(seconds);
+        self
+    }
+
+    /// Set the pixel dimensions for video.
+    pub fn dimensions(mut self, width: i32, height: i32) -> Self {
+        self.meta.width = Some(width);
+        self.meta.height = Some(height);
+        self
+    }
+
+    /// Use an already uploaded image as the thumbnail when this file is sent.
+    /// Overrides cover art read from the file.
+    pub fn thumbnail(mut self, thumb: &UploadedFile) -> Self {
+        self.meta.thumb = Some(thumb.inner.clone());
+        self
     }
 
     pub fn mime_type(&self) -> &str {
@@ -374,7 +416,20 @@ impl UploadedFile {
     /// | `audio/ogg`       | Voice     |
     /// | `audio/*`         | Audio     |
     /// | everything else   | Document  |
+    ///
+    /// Title, performer, duration and dimensions come from [`UploadedFile::meta`]
+    /// where set. Anything unset keeps the previous default.
     pub fn as_auto_media(&self) -> tl::enums::InputMedia {
+        let mut media = self.build_auto_media();
+        if let (Some(thumb), tl::enums::InputMedia::UploadedDocument(doc)) =
+            (&self.meta.thumb, &mut media)
+        {
+            doc.thumb = Some(thumb.clone());
+        }
+        media
+    }
+
+    fn build_auto_media(&self) -> tl::enums::InputMedia {
         let mime = self.mime_type.as_str();
         let name = self.name.as_str();
 
@@ -421,9 +476,9 @@ impl UploadedFile {
                             round_message: false,
                             supports_streaming: true,
                             nosound: false,
-                            duration: 0.0,
-                            w: 0,
-                            h: 0,
+                            duration: self.meta.duration.unwrap_or(0.0),
+                            w: self.meta.width.unwrap_or(0),
+                            h: self.meta.height.unwrap_or(0),
                             preload_prefix_size: None,
                             video_start_ts: None,
                             video_codec: None,
@@ -454,7 +509,7 @@ impl UploadedFile {
                     attributes: vec![
                         tl::enums::DocumentAttribute::Audio(tl::types::DocumentAttributeAudio {
                             voice: true,
-                            duration: 0,
+                            duration: self.meta.duration_secs(),
                             title: None,
                             performer: None,
                             waveform: None,
@@ -489,9 +544,11 @@ impl UploadedFile {
                     attributes: vec![
                         tl::enums::DocumentAttribute::Audio(tl::types::DocumentAttributeAudio {
                             voice: false,
-                            duration: 0,
-                            title: Some(stem.to_string()),
-                            performer: None,
+                            duration: self.meta.duration_secs(),
+                            title: Some(
+                                self.meta.title.clone().unwrap_or_else(|| stem.to_string()),
+                            ),
+                            performer: self.meta.performer.clone(),
                             waveform: None,
                         }),
                         tl::enums::DocumentAttribute::Filename(
@@ -1597,6 +1654,7 @@ impl Client {
             inner,
             mime_type: resolved_mime,
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 
@@ -1687,7 +1745,9 @@ impl Client {
                 Ok(Err(e)) => {
                     tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker connection failed: {e}")
                 }
-                Err(e) => tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker task panicked: {e}"),
+                Err(e) => {
+                    tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker task panicked: {e}")
+                }
             }
         }
         if conns.is_empty() {
@@ -1897,6 +1957,7 @@ impl Client {
             inner,
             mime_type: resolve_mime(name, mime_type),
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 
@@ -2286,6 +2347,7 @@ impl Client {
             inner,
             mime_type: resolve_mime(name, mime_type),
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 
@@ -2366,7 +2428,9 @@ impl Client {
                 Ok(Err(e)) => {
                     tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker connection failed: {e}")
                 }
-                Err(e) => tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker task panicked: {e}"),
+                Err(e) => {
+                    tracing::debug!(target: "ferogram::transfer", "[ferogram::transfer] upload worker task panicked: {e}")
+                }
             }
         }
         if conns.is_empty() {
@@ -2599,6 +2663,7 @@ impl Client {
             inner,
             mime_type: resolve_mime(name, mime_type),
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 
@@ -3041,6 +3106,7 @@ impl Client {
             inner,
             mime_type: resolve_mime(name, mime_type),
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 
@@ -4733,6 +4799,7 @@ impl Client {
             inner,
             mime_type,
             name: name.to_string(),
+            meta: MediaMeta::default(),
         })
     }
 

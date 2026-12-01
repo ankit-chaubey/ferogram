@@ -229,6 +229,7 @@ mod envelope;
 mod errors;
 mod input_message;
 pub mod media;
+pub mod metadata;
 mod metrics_shim;
 pub use ferogram_msgbox as message_box;
 pub use media::DownloadIter;
