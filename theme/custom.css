@@ -440,3 +440,13 @@ li > ul, li > ol { margin: 0.3em 0; }
   html { font-size: 15px !important; }
   pre { padding: 1.1em 1.2em !important; }
 }
+
+/* ── Compact prev/next buttons (phone) ───────────────────────── */
+/* Fixed box size, so the large body line-height cannot stretch it. */
+.mobile-nav-chapters {
+  width: 56px !important;
+  height: 40px !important;
+  line-height: 40px !important;
+  font-size: 20px !important;
+  border-radius: 6px !important;
+}
