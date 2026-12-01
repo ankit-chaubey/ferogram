@@ -1,12 +1,21 @@
 name: deploy
 
+# The book lives on the `docs` branch. This same file is kept on both `main`
+# and `docs`: a push to `docs` uses the copy on that branch, while tags,
+# releases and manual runs use the copy on `main`. Keep the two identical.
 on:
   push:
+    branches:
+      - docs
     tags:
       - "v*"
   release:
     types: [published]
   workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -17,6 +26,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: docs
 
       - name: Setup mdBook
         uses: peaceiris/actions-mdbook@v2
@@ -24,11 +35,11 @@ jobs:
           mdbook-version: latest
 
       - name: Build docs
-        run: mdbook build docs
+        run: mdbook build
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs/book
+          publish_dir: ./book
           cname: book.ferogram.dev
