@@ -108,9 +108,19 @@ pub struct UploadFile<'a> {
     client: &'a Client,
     path: std::path::PathBuf,
     handle: Option<&'a crate::transfer::TransferHandle>,
+    with_metadata: bool,
 }
 
 impl<'a> UploadFile<'a> {
+    /// Skip reading title, artist, duration and cover art from the file.
+    ///
+    /// Only has an effect with the `metadata` feature, which is otherwise
+    /// off and reads nothing.
+    pub fn no_metadata(mut self) -> Self {
+        self.with_metadata = false;
+        self
+    }
+
     /// Track progress, pause, or cancel this transfer with `handle`.
     pub fn handle(mut self, handle: &'a crate::transfer::TransferHandle) -> Self {
         self.handle = Some(handle);
@@ -124,7 +134,11 @@ impl<'a> std::future::IntoFuture for UploadFile<'a> {
         std::pin::Pin<Box<dyn std::future::Future<Output = Self::Output> + Send + 'a>>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move { self.client.upload_file_inner(&self.path, self.handle).await })
+        Box::pin(async move {
+            self.client
+                .upload_file_inner(&self.path, self.handle, self.with_metadata)
+                .await
+        })
     }
 }
 
@@ -1014,6 +1028,7 @@ impl Client {
             client: self,
             path: path.as_ref().to_path_buf(),
             handle: None,
+            with_metadata: true,
         }
     }
 
@@ -1024,6 +1039,7 @@ impl Client {
         &self,
         path: &std::path::Path,
         handle: Option<&crate::transfer::TransferHandle>,
+        with_metadata: bool,
     ) -> Result<crate::media::UploadedFile, InvocationError> {
         use tokio::io::AsyncReadExt;
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
@@ -1031,19 +1047,61 @@ impl Client {
             .await
             .map_err(InvocationError::Io)?;
         let size = meta.len() as usize;
-        if size >= crate::media::BIG_FILE_THRESHOLD {
-            return self
-                .upload_streaming_pipelined(path, name, "", handle)
-                .await;
+        let mut uploaded = if size >= crate::media::BIG_FILE_THRESHOLD {
+            self.upload_streaming_pipelined(path, name, "", handle)
+                .await?
+        } else {
+            let mut file = tokio::fs::File::open(path)
+                .await
+                .map_err(InvocationError::Io)?;
+            let mut data = Vec::with_capacity(size);
+            file.read_to_end(&mut data)
+                .await
+                .map_err(InvocationError::Io)?;
+            self.upload_bytes(&data, name, "", handle).await?
+        };
+        if with_metadata {
+            self.attach_audio_metadata(&mut uploaded, path).await;
         }
-        let mut file = tokio::fs::File::open(path)
-            .await
-            .map_err(InvocationError::Io)?;
-        let mut data = Vec::with_capacity(size);
-        file.read_to_end(&mut data)
-            .await
-            .map_err(InvocationError::Io)?;
-        self.upload_bytes(&data, name, "", handle).await
+        Ok(uploaded)
+    }
+
+    /// Read audio tags with lofty and upload the cover art as a thumbnail.
+    /// Failures are logged and leave the defaults in place.
+    #[cfg(feature = "metadata")]
+    async fn attach_audio_metadata(
+        &self,
+        uploaded: &mut crate::media::UploadedFile,
+        path: &std::path::Path,
+    ) {
+        if !uploaded.mime_type.starts_with("audio/") {
+            return;
+        }
+        let owned = path.to_path_buf();
+        let probe =
+            match tokio::task::spawn_blocking(move || crate::metadata::probe_audio(&owned)).await {
+                Ok(Some(p)) => p,
+                _ => return,
+            };
+        uploaded.meta = probe.meta;
+        if let Some(cover) = probe.cover {
+            match self
+                .upload_bytes(&cover, "cover.jpg", "image/jpeg", None)
+                .await
+            {
+                Ok(thumb) => uploaded.meta.thumb = Some(thumb.inner),
+                Err(e) => tracing::debug!(target: "ferogram::metadata",
+                    "[ferogram::metadata] cover upload failed: {e}"),
+            }
+        }
+    }
+
+    #[cfg(not(feature = "metadata"))]
+    async fn attach_audio_metadata(
+        &self,
+        _uploaded: &mut crate::media::UploadedFile,
+        _path: &std::path::Path,
+    ) {
     }
     /// Get every message in the same media group (album) as `msg_id`, given
     /// any one message from that group.
