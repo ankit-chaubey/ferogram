@@ -577,6 +577,7 @@ Requires the `e2e` feature flag. Backed by the `ferogram-e2e` crate, re-exported
 | `socks5` | no | SOCKS5 proxy support for outgoing connections |
 | `metrics` | no | RPC and connection counters, histograms, gauges |
 | `experimental` | no | Resumable transfers, `upload_exp`, `download_exp` |
+| `metadata` | no | Reads title, artist, duration and cover art from audio files on `upload_file` (lofty) |
 | `serde` | no | serde on session and config types |
 | `html5ever` | no | Spec-compliant html5ever HTML parser |
 | `parser` | no | Re-export `ferogram-tl-parser` for custom tooling |

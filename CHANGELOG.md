@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `metadata` feature (uses `lofty`). `Client::upload_file` reads title, artist and duration from audio files and uploads embedded JPEG cover art (up to 200 KB) as the thumbnail. These are applied when the file is sent through `UploadedFile::as_auto_media`. Use `.no_metadata()` on the upload to skip it.
+- `UploadedFile::title`, `performer`, `duration`, `dimensions` and `thumbnail` set attributes by hand and override anything read from the file. They also work without the `metadata` feature, and `duration` and `dimensions` apply to video.
+
 ### Changed
 
 - TL layer bumped to 234.
