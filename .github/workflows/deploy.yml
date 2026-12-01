@@ -1,8 +1,5 @@
 name: deploy
 
-# The book lives on the `docs` branch. This same file is kept on both `main`
-# and `docs`: a push to `docs` uses the copy on that branch, while tags,
-# releases and manual runs use the copy on `main`. Keep the two identical.
 on:
   push:
     branches:
