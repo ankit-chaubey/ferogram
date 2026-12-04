@@ -2,7 +2,7 @@
 
 # Ferogram
 
-A Native & Elegant MTProto Framework for Rust
+A Native, Elegant MTProto Framework for Rust
 
 [![Crates.io](https://img.shields.io/crates/v/ferogram?style=flat-square&logo=rust&logoColor=white&color=F97316)](https://crates.io/crates/ferogram)
 [![docs.rs](https://img.shields.io/badge/docs.rs-ferogram-5865F2?style=flat-square&logo=docs.rs&logoColor=white)](https://docs.rs/ferogram)
@@ -25,7 +25,7 @@ From messaging and media to transfers, calls, MTProxy, and much more, Ferogram b
 All it takes is a single line in your `Cargo.toml`.
 ```toml
 [dependencies]
-ferogram = "0.6.8"
+ferogram = "0.6"
 ```
 
 Development on GitHub moves faster than crates.io. If you need something from `main`, you can point directly to a specific commit:
@@ -58,20 +58,21 @@ async fn main() -> anyhow::Result<()> {
 ---
 
 ## Python support
-Love Python as much as we do? Ferogram is also available for Python with a clean, user-friendly API while keeping the heavy lifting in Rust.
 
-Powered by same high-performance Rust core, it takes care of networking, encryption, transport, and session management. Explore the [ferogram python](https://github.com/ankit-chaubey/ferogram-py) source, learn about its [architecture](https://github.com/ankit-chaubey/ferogram-py/blob/main/assets/architecture.svg), or install the pre-built wheels for your platform from [PyPI](https://pypi.org/project/ferogram), no Rust toolchain needed.
+Prefer Python? Ferogram also provides Python bindings with a familiar API, while networking, encryption, transport, and session management remain in the Rust core.
 
-All you need is:
+Explore the [ferogram-py](https://github.com/ankit-chaubey/ferogram-py) repository and its [architecture](https://github.com/ankit-chaubey/ferogram-py/blob/main/assets/architecture.svg).
+
+Install it from [PyPI](https://pypi.org/project/ferogram). Pre-built wheels are available for supported platforms, so you don't need a Rust toolchain.
+
 ```bash
 pip install ferogram
 ```
-
 ---
 
 ## Features
 
-- **TgCalls**: Voice and video calling for Telegram clients, wrapping Telegram's native calling stack in a Rust API for making calls and streaming audio or video. See [tgcalls](https://crates.io/crates/tgcalls).
+- **TgCalls**: Voice and video calling for Telegram clients, wrapping Telegram's native calling stack in a Rust API for making calls via [tgcalls](https://crates.io/crates/tgcalls) crate.
 
 - **Dispatcher & Filters**: A flexible update dispatcher with composable filters (`&`, `|`, `!`) for building expressive and maintainable handlers.
 
@@ -83,11 +84,11 @@ pip install ferogram
 
 ---
 
-## AI usages
+## AI usage
 
-AI was used in some parts of Ferogram's development, just like any other tools, wherever it made sense and genuinely helped. The project's architecture, direction, implementation decisions, experimentation, and testing are my own work.
+AI tools were used as part of the development process. Architecture, design decisions, implementation, and testing are guided and maintained by the project.
 
-Read ["Why Ferogram?"](https://github.com/ankit-chaubey/ferogram/wiki/Why-ferogram%3F#why-ferogram) to understand why I created another MTProto library.
+Read [Why Ferogram?](https://github.com/ankit-chaubey/ferogram/wiki/Why-ferogram%3F#why-ferogram) to understand the motivation behind the project.
 
 ---
 
@@ -102,8 +103,9 @@ Join the ferogram community! Questions, discussions, bugs report and feedback ar
 [docs.ferogram.dev](https://docs.ferogram.dev)
 - **Official Website**: (Projects & crates):
 [ferogram.dev](https://ferogram.dev)
+- **Wiki**: [Who's Using Ferogram?](https://github.com/ankit-chaubey/ferogram/wiki/Who's-Using-Ferogram%3F)
 
- - **Quick Start**: [Examples](https://github.com/ankit-chaubey/ferogram/tree/main/ferogram/examples) to see it in action.
+ - **Quick Start**: [examples](https://github.com/ankit-chaubey/ferogram/tree/main/ferogram/examples) to see it in action.
 
 
 ## License

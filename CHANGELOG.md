@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.6.8] - Unreleased
+## [0.6.8] - 2026-12-04
 
 ### Added
 
@@ -16,21 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- TL layer bumped from 234 to 236.
-- `Client::join_chat` sends the new `for_news` flag of `channels.joinChannel` as `false`.
-- The `Update` constructor ID table covers the new layer 236 updates (`updateBotProfileWidgetQuery`, `updateBotProfileWidgetData`, `updateBotProfileWidget`, `updateReadFeed`).
-- `ferogram-tl-gen` places each enum in the namespace of its result type, so constructors such as `walletStakingInfo` that return `wallet.StakingInfo` generate `enums::wallet::StakingInfo`.
+- TL layer bumped to 234.
 - The `Update` constructor ID table uses the new ID of `updateChannelTooLong`, which gained `last_msg_id` and `last_msg_date`.
 - `Client::get_forum_topics` sends the new `icon_emoji_id` and `closed` filters of `messages.getForumTopics` as `None`, so results are unfiltered as before.
 - `topics` returned inside `updates.difference`, `updates.differenceSlice`, `updates.channelDifference` and `messages.dialogs` responses is accepted and not processed yet.
-
-### Schema (layers 235 and 236)
-
-- Feed: `feed.getFeed`, `readFeed`, `getForYou`, `getInterestCategories`, `setInterestCategories`, `likePost`, `dislikePost`, `getSponsoredMessages`, `messages.reportFeedEvents`, `feedPosition`, `feedItem*`, `inputFeedEvent`, and `updateReadFeed`.
-- Wallet staking: `wallet.getStakingInfo`, `stake` and `unstake`, `walletStakingInfo`, `walletStakingPrepared`, `walletStakingAction*`, and `walletTransactionPeerStaking`.
-- Bot profile widgets: `botProfileWidget`, `bots.getProfileWidgetQueryAnswer`, `editProfileWidgetData`, `editProfileWidgetChatData`, `getProfileWidgetPublicData`, `updateBotProfileWidget*`, and `bot_profile_widget` on `userFull`.
-- Bots: `bots.setBotSettings`.
-- Smaller: `messages.reportNotSpam`, `messages.getVoipModels` and `voipModel`, `channels.editChannelNews`, `for_news` on `channels.joinChannel`, `payments.getResaleStarGiftsMerged`, `spam` on `dialog` and `peerSettings`, `new` on `starGift`, `first_after_posts` on `messages.sponsoredMessages`, and recommendation fields on `inputMessageReadMetric`.
 
 ### Schema (layer 234)
 
