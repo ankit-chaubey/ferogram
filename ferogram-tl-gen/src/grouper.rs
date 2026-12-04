@@ -48,8 +48,8 @@ pub(crate) fn group_types_by_ns(defs: &[Definition]) -> HashMap<Option<String>, 
         .iter()
         .filter(|d| d.category == Category::Types && !d.ty.generic_ref)
     {
-        assert!(def.namespace.len() <= 1);
-        map.entry(def.namespace.first().cloned())
+        assert!(def.ty.namespace.len() <= 1);
+        map.entry(def.ty.namespace.first().cloned())
             .or_default()
             .push(&def.ty);
     }
