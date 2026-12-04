@@ -213,6 +213,7 @@ impl Client {
         match input_peer {
             tl::enums::InputPeer::Channel(c) => {
                 let req = tl::functions::channels::JoinChannel {
+                    for_news: false,
                     channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
                         channel_id: c.channel_id,
                         access_hash: c.access_hash,
