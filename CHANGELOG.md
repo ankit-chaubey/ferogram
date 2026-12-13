@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- TL layer bumped to 237.
+- The `Update` constructor ID table covers `updateSimBindState` and `updateForYouSettings`; they are delivered as `Update::Raw`.
+
+### Schema (layer 237)
+
+- SIM binding: `account.requestSimBind`, `confirmSimBind`, `requestSimBindOutbound`, `confirmSimBindOutbound`, `getSimBindState`, `reportSimState`, `reportSimBindDiagnostics`, and `sim_bind_primary` on `authorization`.
+- Feed: settings, hidden channels and post translation methods. `feed.getFeed` gains `settings`, and `feed.feedMessages` and `feed.feedMessagesNotModified` now return `settings`.
+
+---
+
 ## [0.6.8] - 2026-12-04
 
 ### Added

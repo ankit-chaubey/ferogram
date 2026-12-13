@@ -107,7 +107,7 @@ returns `FG_ERR_AUTH` and can be retried. The session is saved after every succe
 
 ### Every Telegram method, by name
 
-Any function in the schema (layer 236, 899 functions) is also a `fg_call` method. Pass its TL
+Any function in the schema (layer 237, 913 functions) is also a `fg_call` method. Pass its TL
 parameters as JSON and get the reply back as JSON:
 
 ```c

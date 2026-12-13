@@ -2369,6 +2369,8 @@ fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
         WalletState(_) => 0x6ac3f2aa,
         SentWalletTransaction(_) => 0xb1434d4a,
         WalletGaslessInfo(_) => 0xa8ae1cac,
+        SimBindState(_) => 0xc5adbac5,
+        ForYouSettings(_) => 0xb61725ae,
         WalletTonConnectSession(_) => 0x50a38e0e,
         WalletTonConnectPendingDisconnect(_) => 0xd1ee8199,
     }
