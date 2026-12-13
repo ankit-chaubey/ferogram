@@ -14,13 +14,13 @@ and a JSON schema. Any language that can load a shared library can use ferogram 
 
 This repository only contains the library and its header. Ready-made wrappers for Python, Kotlin,
 Java, Go, Node.js / TypeScript and C++ live in
-[ferogram-bindings](https://github.com/ferogram-dev/ferogram-bindings), and they are built
+[ferogram bindings](https://github.com/ferogram-dev/bindings), and they are built
 from this crate.
 
 ## Release assets
 
 The libraries are built and published by the
-[ferogram-bindings](https://github.com/ferogram-dev/ferogram-bindings/releases) repository, not here.
+[ferogram bindings](https://github.com/ferogram-dev/bindings/releases) repository, not here.
 Each build of a ferogram commit publishes one release named `native-vX.Y.Z`, with one archive per
 platform plus the header, schema and checksums, and the same version as ferogram:
 
@@ -175,7 +175,7 @@ schema. No Rust toolchain and no ferogram checkout.
    and calls `fg_call`, so a generated file that lags behind the library never breaks anything. The
    newer functions are just untyped.
 
-The wrappers in ferogram-bindings are working examples of all five steps in six languages.
+The wrappers in the bindings repository are working examples of all five steps in six languages.
 
 ## Versioning
 

@@ -73,9 +73,9 @@ pip install ferogram
 
 ## Other languages
 
-The [`ferogram-ffi`](ferogram-ffi) crate exposes ferogram as a small C ABI: one shared library, one header, and a JSON schema of every Telegram function. Any language that can load a shared library can use it, and prebuilt libraries for Linux, macOS, Windows, Android and iOS are published in the [ferogram-bindings releases](https://github.com/ferogram-dev/ferogram-bindings/releases).
+The [`ferogram-ffi`](ferogram-ffi) crate exposes ferogram as a small C ABI: one shared library, one header, and a JSON schema of every Telegram function. Any language that can load a shared library can use it, and prebuilt libraries for Linux, macOS, Windows, Android and iOS are published in the [ferogram bindings releases](https://github.com/ferogram-dev/bindings/releases).
 
-Ready-made wrappers for Python, Kotlin, Java, Go, Node.js / TypeScript and C++ live in [ferogram-bindings](https://github.com/ferogram-dev/ferogram-bindings). They are built from this repository.
+Ready-made wrappers for Python, Kotlin, Java, Go, Node.js / TypeScript and C++ live in [ferogram bindings](https://github.com/ferogram-dev/bindings). They are built from this repository.
 
 ---
 
