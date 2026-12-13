@@ -1,0 +1,37 @@
+name: ffi-ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["ffi-v*"]
+    paths: ["ferogram-ffi/**", "Cargo.toml", "Cargo.lock", ".github/workflows/ffi-ci.yml"]
+  pull_request:
+    paths: ["ferogram-ffi/**", "Cargo.toml", "Cargo.lock", ".github/workflows/ffi-ci.yml"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  abi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Unit tests
+        run: cargo test -p ferogram-ffi --features parsers
+      - name: Build
+        run: cargo build -p ferogram-ffi --features parsers
+      - name: C smoke test
+        run: |
+          gcc -Wall -Wextra -Iferogram-ffi/include ferogram-ffi/tests/smoke.c \
+            -Ltarget/debug -lferogram_ffi -o smoke
+          LD_LIBRARY_PATH=target/debug ./smoke
+          gcc -Wall -Wextra -Iferogram-ffi/include ferogram-ffi/examples/c/echo_bot.c \
+            -Ltarget/debug -lferogram_ffi -o echo_bot
+      - name: Header matches the library
+        run: python3 ferogram-ffi/scripts/check_abi.py target/debug/libferogram_ffi.so
+      - name: Header compiles as C++
+        run: g++ -x c++ -fsyntax-only -Iferogram-ffi/include ferogram-ffi/include/ferogram.h
+      - name: Schema export
+        run: python3 ferogram-ffi/scripts/export_schema.py target/debug/libferogram_ffi.so /tmp/schema.json

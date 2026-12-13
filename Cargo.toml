@@ -16,6 +16,24 @@ members = [
     "ferogram-mtsender",
     "ferogram-msgbox",
     "ferogram-e2e",
+    "ferogram-ffi",
+]
+
+default-members = [
+    "ferogram-tl-parser",
+    "ferogram-tl-gen",
+    "ferogram-tl-types",
+    "ferogram-crypto",
+    "ferogram-mtproto",
+    "ferogram-session",
+    "ferogram-parsers",
+    "ferogram",
+    "ferogram-derive",
+    "ferogram-connect",
+    "ferogram-fsm",
+    "ferogram-mtsender",
+    "ferogram-msgbox",
+    "ferogram-e2e",
 ]
 
 [workspace.package]
@@ -44,3 +62,10 @@ ferogram-parsers    = { path = "ferogram-parsers",     version = "0.6.8" }
 ferogram            = { path = "ferogram",             version = "0.6.8" }
 ferogram-e2e        = { path = "ferogram-e2e",         version = "0.1.0" }
 tracing            = { version = "0.1" }
+
+[profile.dist]
+inherits      = "release"
+lto           = "fat"
+codegen-units = 1
+opt-level     = 3
+strip         = true

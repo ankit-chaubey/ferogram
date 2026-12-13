@@ -1,0 +1,36 @@
+[package]
+name        = "ferogram-ffi"
+description = "Stable C ABI for ferogram: use the Rust MTProto client from C, C++, Go, C#, Dart, Java, Node, Zig, Swift and more."
+version.workspace    = true
+edition.workspace    = true
+license.workspace    = true
+authors.workspace    = true
+repository.workspace = true
+homepage.workspace   = true
+keywords   = ["telegram", "mtproto", "ffi", "c-abi", "cdylib"]
+categories = ["api-bindings", "external-ffi-bindings"]
+publish    = false
+
+[lib]
+name       = "ferogram_ffi"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+ferogram          = { workspace = true }
+ferogram-tl-types = { workspace = true }
+ferogram-tl-parser = { workspace = true }
+base64            = "0.23.0"
+tokio             = { version = "1.23.1", features = ["rt", "rt-multi-thread", "net", "time", "sync"] }
+serde             = { version = "1", features = ["derive"] }
+serde_json        = "1"
+
+[features]
+default = ["socks5"]
+socks5          = ["ferogram/socks5"]
+sqlite-session  = ["ferogram/sqlite-session"]
+parsers         = ["ferogram/parsers"]
+e2e             = ["ferogram/e2e"]
+metadata        = ["ferogram/metadata"]
+resilient-connect = ["ferogram/resilient-connect"]
+experimental    = ["ferogram/experimental"]
+full = ["socks5", "sqlite-session", "parsers", "e2e", "metadata", "resilient-connect", "experimental"]
