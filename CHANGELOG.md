@@ -7,17 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.6.9] - [Unreleased]
+
+### Added
+
+- `ferogram-ffi` crate: a C ABI for ferogram with one shared library, one header (`ferogram.h`) and a JSON schema export. `fg_call` reaches high-level methods and any TL function by name, `fg_invoke` takes raw TL bytes, blocking calls have `_async` variants, and updates can be pulled or pushed. Includes a C example, a smoke test and an ABI check script.
+- `ffi-ci` GitHub Actions workflow for `ferogram-ffi`.
+- `dist` build profile (fat LTO, one codegen unit, stripped).
+- README section on using ferogram from other languages.
 
 ### Changed
 
-- TL layer bumped to 237.
-- The `Update` constructor ID table covers `updateSimBindState` and `updateForYouSettings`; they are delivered as `Update::Raw`.
+- TL layer bumped from 234 to 237.
+- The `Update` constructor ID table covers `updateBotProfileWidget`, `updateBotProfileWidgetData`, `updateBotProfileWidgetQuery`, `updateReadFeed`, `updateSimBindState` and `updateForYouSettings`.
+- `Client` channel joins send the new `for_news` flag of `channels.joinChannel` as `false`.
+- The workspace sets `default-members` without `ferogram-ffi`, so a plain `cargo build` or `cargo test` skips it. Use `-p ferogram-ffi` or `--workspace`.
+- The docs deploy workflow uses `actions/checkout@v6`.
 
-### Schema (layer 237)
+### Fixed
 
+- `ferogram-tl-gen` groups boxed types by the namespace of the type instead of the namespace of the constructor.
+
+### Schema (layers 235 to 237)
+
+- Feed: new `feed.*` methods for the feed, For You, interest categories, likes, sponsored messages, settings, hidden channels and post translation, plus `messages.reportFeedEvents`.
 - SIM binding: `account.requestSimBind`, `confirmSimBind`, `requestSimBindOutbound`, `confirmSimBindOutbound`, `getSimBindState`, `reportSimState`, `reportSimBindDiagnostics`, and `sim_bind_primary` on `authorization`.
-- Feed: settings, hidden channels and post translation methods. `feed.getFeed` gains `settings`, and `feed.feedMessages` and `feed.feedMessagesNotModified` now return `settings`.
+- Bots: profile widgets (`bots.getProfileWidgetQueryAnswer`, `editProfileWidgetData`, `editProfileWidgetChatData`, `getProfileWidgetPublicData`, `bot_profile_widget` on `userFull`) and `bots.setBotSettings`.
+- Wallet: `wallet.getStakingInfo`, `stake`, `unstake` and the staking types.
+- Spam: `messages.reportNotSpam`, and a `spam` flag on `dialog` and `peerSettings`.
+- Smaller: `channels.editChannelNews`, `for_news` on `channels.joinChannel`, `messages.getVoipModels`, `payments.getResaleStarGiftsMerged`, `first_after_posts` on `messages.sponsoredMessages`, `new` on `starGift`, and recommendation fields on `inputMessageReadMetric`.
 
 ---
 
