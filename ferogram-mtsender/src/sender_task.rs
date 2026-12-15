@@ -138,10 +138,17 @@ async fn sender_loop(
             biased;
 
             // New RPC enqueue arrived while we were waiting in step().
-            Some(enqueue) = rpc_rx.recv() => {
-                sender.enqueue(enqueue.body, enqueue.tx);
-                // Loop back immediately so step() can send it.
-                continue;
+            enqueue = rpc_rx.recv() => {
+                match enqueue {
+                    Some(enqueue) => {
+                        sender.enqueue(enqueue.body, enqueue.tx);
+                        // Loop back immediately so step() can send it.
+                        continue;
+                    }
+                    // Every sender handle was dropped: stop and release the socket and
+                    // pending requests, even if step() is still waiting.
+                    None => return,
+                }
             }
 
             // Reconnect request: swap the stream.
