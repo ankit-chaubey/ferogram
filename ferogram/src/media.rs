@@ -23,7 +23,9 @@ use tokio::sync::Mutex;
 
 use crate::{Client, InvocationError};
 
-/// Part ownership is shared across workers; recovery returns only unacknowledged parts.
+/// Parts still to upload, shared by all workers. A worker that reconnects puts
+/// back only its own unacknowledged parts, so parts that other workers finished
+/// are not sent again.
 struct UploadPartQueue {
     next: i32,
     total: i32,
@@ -57,6 +59,8 @@ impl UploadPartQueue {
     }
 }
 
+/// Runs `upload` on the home DC, then again on the DC named by each FILE_MIGRATE
+/// redirect, up to 4 attempts. Every attempt starts with fresh progress.
 pub(crate) async fn retry_migrated_upload<T, F, Fut>(
     handle: Option<&crate::transfer::TransferHandle>,
     mut upload: F,
@@ -97,7 +101,8 @@ async fn finish_upload_workers(
             result.map_err(|error| InvocationError::Io(std::io::Error::other(error.to_string())));
         if let Err(error) = result.and_then(|result| result) {
             tasks.abort_all();
-            // No old worker may update the handle after the next attempt resets it.
+            // Wait for the aborted workers so none touches the handle after the next
+            // attempt resets it.
             while tasks.join_next().await.is_some() {}
             return Err(error);
         }
@@ -114,6 +119,36 @@ type PipelinedUploadSlot = (
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, InvocationError>> + Send>>,
 );
 
+/// Ack wait of one upload worker: starts at [`UPLOAD_PART_ACK_TIMEOUT`], doubles
+/// after each timeout up to [`UPLOAD_PART_ACK_TIMEOUT_MAX`] and resets on any ack.
+struct AckTimeout {
+    current: std::time::Duration,
+}
+
+impl AckTimeout {
+    fn new() -> Self {
+        Self {
+            current: UPLOAD_PART_ACK_TIMEOUT,
+        }
+    }
+
+    fn current(&self) -> std::time::Duration {
+        self.current
+    }
+
+    fn observe(&mut self, result: &Result<Vec<u8>, InvocationError>) {
+        match result {
+            Ok(_) => self.current = UPLOAD_PART_ACK_TIMEOUT,
+            Err(InvocationError::Io(error)) if error.kind() == std::io::ErrorKind::TimedOut => {
+                self.current = (self.current * 2).min(UPLOAD_PART_ACK_TIMEOUT_MAX);
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+/// Waits up to `timeout` for one part's ack. A timeout is returned as an `Io`
+/// `TimedOut` error.
 async fn wait_for_pipelined_upload_ack(
     future: std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<Vec<u8>, InvocationError>> + Send>,
@@ -122,9 +157,10 @@ async fn wait_for_pipelined_upload_ack(
     dc_id: i32,
     worker_connection: usize,
     part_num: i32,
+    timeout: std::time::Duration,
 ) -> Result<Vec<u8>, InvocationError> {
     let started = std::time::Instant::now();
-    match tokio::time::timeout(UPLOAD_PART_ACK_TIMEOUT, future).await {
+    match tokio::time::timeout(timeout, future).await {
         Ok(result) => result,
         Err(_) => {
             tracing::warn!(
@@ -132,7 +168,7 @@ async fn wait_for_pipelined_upload_ack(
                 dc_id,
                 worker_connection,
                 part_num,
-                timeout_ms = UPLOAD_PART_ACK_TIMEOUT.as_millis() as u64,
+                timeout_ms = timeout.as_millis() as u64,
                 waited_ms = started.elapsed().as_millis() as u64,
                 "pipelined upload part acknowledgement timed out; reconnecting worker"
             );
@@ -296,10 +332,11 @@ const UPLOAD_MAX_PER_SESSION: usize = 1024 * 1024;
 #[allow(dead_code)]
 const UPLOAD_PART_SIZES: &[usize] = &[128 * 1024, 256 * 1024, 512 * 1024];
 
-/// A pipelined upload worker must not wait indefinitely for one part's ack.
-/// Keep this below the application-level no-progress watchdog so a stuck
-/// connection can be replaced and its outstanding parts retried first.
+/// How long a pipelined upload worker first waits for one part's ack.
 const UPLOAD_PART_ACK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Longest ack wait after repeated timeouts.
+const UPLOAD_PART_ACK_TIMEOUT_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Choose upload part size for `file_size` bytes.
 ///
@@ -1928,7 +1965,7 @@ impl Client {
 
                     // Error handling:
                     //   FLOOD_WAIT (420)          → sleep, retry same conn
-                    //   FILE_MIGRATE (303)        → switch worker to redirected DC
+                    //   FILE_MIGRATE (303)        → fail the attempt; the caller restarts on the new DC
                     //   AUTH_KEY_UNREGISTERED     → reopen worker (fresh DH + importAuth)
                     //   Server Timeout (-503) / IO → reconnect with exponential backoff
                     //   Any other RPC error       → propagate immediately
@@ -1967,7 +2004,7 @@ impl Client {
                                 tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
                                 continue;
                             }
-                            // FILE_MIGRATE: server redirected upload to a different DC.
+                            // FILE_MIGRATE: fail this attempt so it restarts on the new DC.
                             if rpc.code == 303 {
                                 return Err(err);
                             }
@@ -2177,6 +2214,7 @@ impl Client {
                 const MAX_WORKER_RECONNECTS: u8 = 5;
                 let mut total_reconnects = 0u8;
                 let worker_dc = dc_id;
+                let mut ack_timeout = AckTimeout::new();
 
                 // Sliding window of (part_num, chunk_len, response_future).
                 // Each future resolves to the raw `Bool` RPC response  - upload
@@ -2270,8 +2308,10 @@ impl Client {
                         worker_dc,
                         worker_connection,
                         part_num,
+                        ack_timeout.current(),
                     )
                     .await;
+                    ack_timeout.observe(&result);
                     let err = match result {
                         Ok(_) => {
                             if let Some(ref h) = worker_handle {
@@ -2813,6 +2853,7 @@ impl Client {
                 const MAX_WORKER_RECONNECTS: u8 = 5;
                 let mut total_reconnects = 0u8;
                 let worker_dc = dc_id;
+                let mut ack_timeout = AckTimeout::new();
 
                 let mut file = tokio::fs::File::open(&*path_arc)
                     .await
@@ -2913,8 +2954,10 @@ impl Client {
                         worker_dc,
                         worker_connection,
                         part_num,
+                        ack_timeout.current(),
                     )
                     .await;
+                    ack_timeout.observe(&result);
                     let err = match result {
                         Ok(_) => {
                             if let Some(ref h) = worker_handle {
@@ -5104,6 +5147,61 @@ mod upload_recovery_tests {
         }
         assert_eq!(retried, vec![failed, pending]);
         assert!(retried.iter().all(|part| !acknowledged.contains(part)));
+    }
+
+    fn timed_out() -> Result<Vec<u8>, InvocationError> {
+        Err(InvocationError::Io(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "timed out",
+        )))
+    }
+
+    #[test]
+    fn ack_timeout_doubles_after_timeouts_up_to_the_cap() {
+        let mut timeout = AckTimeout::new();
+        let mut seen = vec![timeout.current().as_secs()];
+        for _ in 0..4 {
+            timeout.observe(&timed_out());
+            seen.push(timeout.current().as_secs());
+        }
+        assert_eq!(seen, vec![20, 40, 60, 60, 60]);
+    }
+
+    #[test]
+    fn ack_timeout_resets_on_ack_and_ignores_other_errors() {
+        let mut timeout = AckTimeout::new();
+        timeout.observe(&timed_out());
+        timeout.observe(&Err(InvocationError::Deserialize("x".into())));
+        assert_eq!(timeout.current().as_secs(), 40);
+        timeout.observe(&Ok(Vec::new()));
+        assert_eq!(timeout.current(), UPLOAD_PART_ACK_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn wait_for_ack_times_out_with_the_given_duration() {
+        let pending = Box::pin(std::future::pending::<Result<Vec<u8>, InvocationError>>());
+        let started = std::time::Instant::now();
+        let result = wait_for_pipelined_upload_ack(
+            pending,
+            "f",
+            0,
+            0,
+            0,
+            std::time::Duration::from_millis(50),
+        )
+        .await;
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        match result {
+            Err(InvocationError::Io(error)) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::TimedOut)
+            }
+            _ => panic!("expected a timed-out error"),
+        }
+        let ready = Box::pin(std::future::ready(Ok(vec![1])));
+        let result =
+            wait_for_pipelined_upload_ack(ready, "f", 0, 0, 0, std::time::Duration::from_secs(5))
+                .await;
+        assert_eq!(result.unwrap(), vec![1]);
     }
 
     #[test]

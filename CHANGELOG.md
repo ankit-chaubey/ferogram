@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `ferogram-tl-gen` groups boxed types by the namespace of the type instead of the namespace of the constructor.
-- Pipelined uploads requeue only unacknowledged parts after connection failures, DC redirects stop old workers before restarting with a fresh file ID and reset progress counter, and stalled pipelined upload part acknowledgements time out and reconnect the worker (`UPLOAD_PART_ACK_TIMEOUT`).
+- Pipelined uploads requeue only unacknowledged parts after connection failures, DC redirects stop old workers before restarting with a fresh file ID and reset progress counter, and stalled pipelined upload part acknowledgements time out and reconnect the worker. The wait starts at 20 seconds (`UPLOAD_PART_ACK_TIMEOUT`), doubles after each timeout up to 60 seconds and resets on any acknowledgement.
 
 ### Schema (layers 235 to 237)
 

@@ -145,10 +145,8 @@ async fn sender_loop(
                         // Loop back immediately so step() can send it.
                         continue;
                     }
-                    // Dropping the last PipelinedSender is how callers retire
-                    // a timed-out connection. Exit even when step() is still
-                    // waiting on that connection so its socket and pending
-                    // requests are released before the replacement is used.
+                    // Every sender handle was dropped: stop and release the socket and
+                    // pending requests, even if step() is still waiting.
                     None => return,
                 }
             }
