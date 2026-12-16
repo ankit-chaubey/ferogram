@@ -57,12 +57,15 @@ pub fn ctr_crypt(buffer: &mut [u8], key: &[u8; 32], iv: &[u8; 16]) {
     cipher.apply_keystream(buffer);
 }
 
-/// Return the effective AES-CTR IV for a CDN chunk starting at `byte_offset`.
-/// Telegram CDN increments the counter (big-endian uint128) by `byte_offset / 16`.
+/// Return the AES-CTR IV for a CDN chunk starting at `byte_offset`.
+///
+/// The last four bytes of `base_iv` are replaced by `byte_offset / 16` as a
+/// big-endian `u32`, the way Telegram Desktop and gotd do it. The other twelve
+/// bytes stay as the server sent them.
 pub fn ctr_iv_at_offset(base_iv: &[u8; 16], byte_offset: u64) -> [u8; 16] {
-    let block_offset = byte_offset / 16;
-    let iv_int = u128::from_be_bytes(*base_iv);
-    iv_int.wrapping_add(block_offset as u128).to_be_bytes()
+    let mut iv = *base_iv;
+    iv[12..].copy_from_slice(&((byte_offset / 16) as u32).to_be_bytes());
+    iv
 }
 
 /// Decrypt `buffer` in-place with AES-256-IGE.
@@ -90,5 +93,51 @@ pub fn ige_decrypt(buffer: &mut [u8], key: &[u8; 32], iv: &[u8; 32]) {
         }
         std::mem::swap(&mut iv1, &mut next_iv1);
         iv2.copy_from_slice(block);
+    }
+}
+
+#[cfg(test)]
+mod ctr_tests {
+    use super::*;
+
+    #[test]
+    fn iv_at_offset_replaces_only_the_counter_bytes() {
+        let base = [9u8; 16];
+        let iv = ctr_iv_at_offset(&base, 32);
+        assert_eq!(&iv[..12], &base[..12]);
+        assert_eq!(&iv[12..], &2u32.to_be_bytes());
+        // Not an addition: the old tail bytes do not leak into the counter.
+        assert_ne!(iv, {
+            let n = u128::from_be_bytes(base).wrapping_add(2);
+            n.to_be_bytes()
+        });
+    }
+
+    #[test]
+    fn iv_at_offset_zero_uses_a_zero_counter() {
+        let iv = ctr_iv_at_offset(&[7u8; 16], 0);
+        assert_eq!(&iv[12..], &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn chunks_match_one_pass_when_the_iv_counter_starts_at_zero() {
+        // Server IVs start with a zero counter, so per-chunk decryption equals
+        // decrypting the whole stream.
+        let key = [7u8; 32];
+        let mut base = [3u8; 16];
+        base[12..].fill(0);
+        let plain: Vec<u8> = (0..=255u8).cycle().take(1024).collect();
+
+        let mut whole = plain.clone();
+        ctr_crypt(&mut whole, &key, &base);
+
+        let mut pieced = Vec::new();
+        for (i, part) in plain.chunks(256).enumerate() {
+            let mut buf = part.to_vec();
+            let iv = ctr_iv_at_offset(&base, (i * 256) as u64);
+            ctr_crypt(&mut buf, &key, &iv);
+            pieced.extend_from_slice(&buf);
+        }
+        assert_eq!(pieced, whole);
     }
 }

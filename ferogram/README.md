@@ -143,7 +143,7 @@ pip install ferogram
 - **FSM**: type-safe finite state machine for multi-step conversations.
 - **Middleware**: rate limiting, tracing, panic recovery.
 - **TgCalls**: voice and video calling (group, P2P, conference, screen share, audio and video), wrapping Telegram's native calling stack in a Rust API via the [tgcalls](https://crates.io/crates/tgcalls) crate.
-- **Transfers**: concurrent uploads and downloads with pause, resume, cancel and progress tracking, plus checkpointed transfers that survive crashes. CDN downloads are handled transparently.
+- **Transfers**: concurrent uploads and downloads with pause, resume, cancel and progress tracking, plus checkpointed transfers that survive crashes. CDN downloads are opt-in through `Client::download_file_cdn`.
 - **Session backends**: binary file storage by default, with built-in support for SQLite, LibSQL (Turso), in-memory and base64 string sessions. Custom backends can be implemented via `SessionBackend`.
 - **MTProxy**: native support for Classic, DD, and FakeTLS transports, via link or manual config.
 - **SOCKS5 & transport probing**: SOCKS5 with optional authentication and transport racing to select the fastest available connection.

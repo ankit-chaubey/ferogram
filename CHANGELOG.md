@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- `Client::download_file_cdn(location, dc_id)` downloads a file and follows `upload.fileCdnRedirect`. It fetches the CDN keys, connects to the CDN DC, decrypts and verifies every part, answers `cdnFileReuploadNeeded` and missing hashes on the main DC, and goes back to the main DC at the current offset when the CDN reports `FILE_TOKEN_INVALID` or `REQUEST_TOKEN_INVALID`. The regular `download*` helpers still send `cdn_supported: false`.
+- `Client::cdn_public_keys(cdn_dc_id)` wraps `help.getCdnConfig` and parses the PEM keys.
+- `DcConnection::connect_cdn` and `ferogram_connect::connect_cdn_dc` run the CDN DH handshake, through SOCKS5 or MTProxy when one is configured. `ferogram_mtproto::authentication::{CdnKey, step2_cdn}` sign it with the CDN public keys and the dc-tagged `p_q_inner_data_dc`.
+- `ferogram_crypto::rsa::Key::from_pem` (PKCS#1 and SPKI) and `Key::fingerprint`.
+- `cdn_download::{CdnInit, CdnOutcome, MainDcRequest, fetch_cdn_hashes, reupload_cdn_file}` and `CdnDownloader::{add_hashes, start_at, file_token, download_into, download_all_with_main_dc}`.
+
+### Fixed
+
+- `CdnDownloader` could not work. It opened a connection with the normal DH handshake (built-in RSA keys, plain `p_q_inner_data`) and then sent unencrypted `upload.getCdnFile` frames on it. It now handshakes with the CDN keys and sends encrypted requests.
+- CDN data is now checked against the SHA-256 part hashes before it is returned. Before, nothing was verified. The short last part of a file is hashed over the bytes that exist.
+- `cdnFileReuploadNeeded` is answered with the hashes that `upload.reuploadCdnFile` returns. The old retry discarded them.
+- The first request on a CDN connection is wrapped in `invokeWithLayer(initConnection)` with `n/a` as device model and system version, and is wrapped again if the server answers `CONNECTION_NOT_INITED`.
+- `ferogram_crypto::aes::ctr_iv_at_offset` added the block number to the whole IV, which differs from Telegram Desktop and gotd whenever the last four IV bytes are not zero. It now sets them to `offset / 16`.
+- The docs no longer say that downloads use the CDN transparently.
+
+### Changed
+
+- `CdnDownloader::connect` and `CdnDownloader::new` take a `CdnInit` and the `file_hashes` from the redirect, and `connect` also takes the CDN keys and an optional MTProxy. `CdnChunkResult` is `#[non_exhaustive]` and has a `HashesNeeded` variant.
+- `CdnDownloader::download_all_with_reupload` is replaced by `download_all_with_main_dc`, whose callback receives a `MainDcRequest` and returns the `FileHash` list.
+- `Key` is `Clone`.
+- `DcConnection::rpc_call_raw` is documented as valid only on a connection without a completed handshake.
+
+---
+
 ## [0.6.9] - [Unreleased]
 
 ### Added

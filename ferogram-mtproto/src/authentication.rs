@@ -341,7 +341,7 @@ pub fn step2(
 ) -> Result<(ferogram_tl_types::functions::ReqDhParams, Step2), Error> {
     let mut rnd = [0u8; 256];
     fill_random(&mut rnd);
-    do_step2_inner(data, response, &rnd, dc_id, None, false)
+    do_step2_inner(data, response, &rnd, dc_id, None, false, None)
 }
 
 /// Like `step2` but requests a temporary auth key (PFS), plain
@@ -355,7 +355,7 @@ pub fn step2_temp(
 ) -> Result<(ferogram_tl_types::functions::ReqDhParams, Step2), Error> {
     let mut rnd = [0u8; 256];
     fill_random(&mut rnd);
-    do_step2_inner(data, response, &rnd, dc_id, Some(expires_in), false)
+    do_step2_inner(data, response, &rnd, dc_id, Some(expires_in), false, None)
 }
 
 /// Same as `step2`/`step2_temp` but forces the dc-tagged constructor.
@@ -368,7 +368,47 @@ pub fn step2_dc_tagged(
 ) -> Result<(ferogram_tl_types::functions::ReqDhParams, Step2), Error> {
     let mut rnd = [0u8; 256];
     fill_random(&mut rnd);
-    do_step2_inner(data, response, &rnd, dc_id, expires_in, true)
+    do_step2_inner(data, response, &rnd, dc_id, expires_in, true, None)
+}
+
+/// An RSA public key published by Telegram for CDN DCs (`cdnPublicKey`).
+///
+/// CDN DCs do not use the keys built into the client. Their keys come from
+/// `help.getCdnConfig` and are matched against the fingerprints in `resPQ`.
+#[derive(Clone)]
+pub struct CdnKey {
+    fingerprint: i64,
+    key: rsa::Key,
+}
+
+impl CdnKey {
+    /// Parse a `cdnPublicKey.public_key` PEM string. `None` if it is malformed.
+    pub fn from_pem(pem: &str) -> Option<Self> {
+        let key = rsa::Key::from_pem(pem)?;
+        Some(Self {
+            fingerprint: key.fingerprint(),
+            key,
+        })
+    }
+
+    /// The MTProto fingerprint of this key.
+    pub fn fingerprint(&self) -> i64 {
+        self.fingerprint
+    }
+}
+
+/// Like `step2_dc_tagged`, but signs with one of the CDN `keys` instead of the
+/// built-in production keys. Fails with `UnknownFingerprints` if the server
+/// offers none of them. Used for the CDN DC handshake.
+pub fn step2_cdn(
+    data: Step1,
+    response: ferogram_tl_types::enums::ResPq,
+    dc_id: i32,
+    keys: &[CdnKey],
+) -> Result<(ferogram_tl_types::functions::ReqDhParams, Step2), Error> {
+    let mut rnd = [0u8; 256];
+    fill_random(&mut rnd);
+    do_step2_inner(data, response, &rnd, dc_id, None, true, Some(keys))
 }
 
 fn do_step2_inner(
@@ -378,6 +418,7 @@ fn do_step2_inner(
     dc_id: i32,
     expires_in: Option<i32>,
     tag_dc: bool,
+    cdn_keys: Option<&[CdnKey]>,
 ) -> Result<(ferogram_tl_types::functions::ReqDhParams, Step2), Error> {
     let Step1 { nonce } = data;
 
@@ -450,16 +491,22 @@ fn do_step2_inner(
         ),
     };
 
-    let fingerprint = res_pq
+    // CDN handshakes only trust the keys from help.getCdnConfig; everything
+    // else only trusts the built-in production/test keys.
+    let (fingerprint, key) = res_pq
         .server_public_key_fingerprints
         .iter()
         .copied()
-        .find(|&fp| key_for_fingerprint(fp).is_some())
+        .find_map(|fp| match cdn_keys {
+            Some(keys) => keys
+                .iter()
+                .find(|k| k.fingerprint == fp)
+                .map(|k| (fp, k.key.clone())),
+            None => key_for_fingerprint(fp).map(|k| (fp, k)),
+        })
         .ok_or_else(|| Error::UnknownFingerprints {
             fingerprints: res_pq.server_public_key_fingerprints.clone(),
         })?;
-
-    let key = key_for_fingerprint(fingerprint).unwrap();
     let ciphertext = rsa::encrypt_hashed(&pq_inner, &key, rnd224);
 
     Ok((
@@ -812,4 +859,58 @@ pub fn key_for_fingerprint(fp: i64) -> Option<rsa::Key> {
         )?,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod cdn_tests {
+    use super::*;
+
+    const CDN_PEM: &str = "-----BEGIN RSA PUBLIC KEY-----
+MIIBCgKCAQEAy7qwOGY5H03zNLjADPnn4FGUxjNbIZ2oatrS3oi7oaWcTyRkJo8n
+Jd7+zROkQS9XDQTaPlcBDRyOqaHlRNFz7aODe60JhrFvsR77B42h2RdvTv2+42Fz
+moS5aP4Q0pbWlv4xbJpaxvmVQuIfGuT+HBDdbAwpfmKIlBedfE5Bfoej1qOAkfNY
+/228hNTEmB2/ZGncXyPbbhJqZF79LXTnLBRhPDwy9+RSGu5WCvYEG9k2Domxko1/
+4hjqNpnubh4lp4Fk6xl3DMxNKiKEo1iEFzurcojehv3WhwOZyACSS4Pfe5+D9zZW
+U0sORyxx6d1YBoKkoB507LJx4TTNW/rM+wIDAQAB
+-----END RSA PUBLIC KEY-----";
+
+    fn res_pq(fps: Vec<i64>) -> ferogram_tl_types::enums::ResPq {
+        // pq = 1229739323 * 1402015859
+        ferogram_tl_types::enums::ResPq::ResPq(ferogram_tl_types::types::ResPq {
+            nonce: [1; 16],
+            server_nonce: [2; 16],
+            pq: 1724114033281923457u64.to_be_bytes().to_vec(),
+            server_public_key_fingerprints: fps,
+        })
+    }
+
+    #[test]
+    fn cdn_handshake_signs_with_the_cdn_key() {
+        let key = CdnKey::from_pem(CDN_PEM).unwrap();
+        let data = Step1 { nonce: [1; 16] };
+        let (req, _) = step2_cdn(
+            data,
+            res_pq(vec![111, key.fingerprint()]),
+            203,
+            std::slice::from_ref(&key),
+        )
+        .unwrap();
+        assert_eq!(req.public_key_fingerprint, key.fingerprint());
+    }
+
+    #[test]
+    fn cdn_handshake_rejects_builtin_keys() {
+        let key = CdnKey::from_pem(CDN_PEM).unwrap();
+        let data = Step1 { nonce: [1; 16] };
+        let r = step2_cdn(data, res_pq(vec![-3414540481677951611]), 203, &[key]);
+        assert!(matches!(r, Err(Error::UnknownFingerprints { .. })));
+    }
+
+    #[test]
+    fn normal_handshake_rejects_cdn_keys() {
+        let key = CdnKey::from_pem(CDN_PEM).unwrap();
+        let data = Step1 { nonce: [1; 16] };
+        let r = step2(data, res_pq(vec![key.fingerprint()]), 2);
+        assert!(matches!(r, Err(Error::UnknownFingerprints { .. })));
+    }
 }

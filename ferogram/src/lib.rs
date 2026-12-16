@@ -185,7 +185,7 @@
 //! - **Rich Messaging**: text, media, albums, polls, dice, games, reactions, scheduled messages
 //! - **HTML & Markdown**: full parse and generate support for both formats
 //! - **Inline & Reply Keyboards**: buttons, callbacks, inline mode
-//! - **CDN**: transparent CDN download handling, no extra calls needed
+//! - **CDN**: opt-in CDN downloads with key handshake, decryption and hash verification via `Client::download_file_cdn`
 //! - **Proxy Support**: SOCKS5 with optional auth
 //! - **MTProxy**: Classic, DD, and FakeTLS transports, via link or manual config
 //! - **Transport Probing**: races transports, connects via whichever is fastest

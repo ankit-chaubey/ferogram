@@ -89,8 +89,9 @@ pub mod transport_kind;
 pub mod transport_obfuscated;
 pub mod util;
 
-pub use connection::{Connection, FrameKind, FutureSalt, connect_to_dc};
+pub use connection::{Connection, FrameKind, FutureSalt, connect_cdn_dc, connect_to_dc};
 pub use error::ConnectError;
+pub use ferogram_mtproto::authentication::CdnKey;
 pub use frame::{faketls_read_exact, send_frame};
 pub use pfs::{decode_bind_response, decode_bind_single};
 pub use proxy::MtProxyConfig;

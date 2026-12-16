@@ -148,6 +148,44 @@ impl DcConnection {
         })
     }
 
+    /// Connect to a CDN DC and perform the CDN DH handshake.
+    ///
+    /// `cdn_keys` are the public keys from `help.getCdnConfig`. The resulting
+    /// connection speaks normal encrypted MTProto, which is what
+    /// `upload.getCdnFile` requires. It is not authorized as a user session and
+    /// sends no `initConnection` by itself; the caller wraps its first request.
+    #[tracing::instrument(skip(socks5, mtproxy, transport, cdn_keys), fields(addr = %addr, dc_id = dc_id))]
+    pub async fn connect_cdn(
+        addr: &str,
+        socks5: Option<&ferogram_connect::Socks5Config>,
+        mtproxy: Option<&ferogram_connect::MtProxyConfig>,
+        transport: &TransportKind,
+        dc_id: i16,
+        cdn_keys: &[ferogram_connect::CdnKey],
+    ) -> Result<Self, InvocationError> {
+        let (stream, frame_kind, enc) =
+            ferogram_connect::connect_cdn_dc(addr, dc_id, transport, socks5, mtproxy, cdn_keys)
+                .await?;
+        let seen = new_seen_msg_ids();
+        let perm_auth_key = enc.auth_key_bytes();
+        let perm_first_salt = enc.salt;
+        Ok(Self {
+            stream,
+            frame_kind,
+            enc: EncryptedSession::with_seen(
+                perm_auth_key,
+                enc.salt,
+                enc.time_offset,
+                seen.clone(),
+            ),
+            perm_auth_key,
+            perm_first_salt,
+            pending_acks: Vec::new(),
+            call_count: 0,
+            seen_msg_ids: seen,
+        })
+    }
+
     /// Connect with an already-known auth key (no DH needed).
     /// If `pfs` is true, performs a temp-key DH bind before any RPCs.
     #[allow(clippy::too_many_arguments)]
@@ -885,8 +923,10 @@ impl DcConnection {
         }
     }
 
-    /// Send pre-serialized raw bytes and receive the raw response.
-    /// Used by CDN download connections (no MTProto encryption layer).
+    /// Send pre-serialized raw bytes and receive the raw response, with **no**
+    /// MTProto encryption. Only valid on a connection that has not completed a
+    /// DH handshake; after a handshake the server expects encrypted messages,
+    /// so use [`Self::rpc_call`] instead.
     pub async fn rpc_call_raw(&mut self, body: &[u8]) -> Result<Vec<u8>, InvocationError> {
         Self::send_abridged(&mut self.stream, body, &mut self.frame_kind).await?;
         Self::recv_abridged(&mut self.stream, &mut self.frame_kind).await

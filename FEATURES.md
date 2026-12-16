@@ -206,7 +206,7 @@ Every received message exposes:
 
 **CDN**
 
-- `cdn_download::CdnDownloader` implements the CDN protocol (`upload.getCdnFile`, `upload.reuploadCdnFile`, AES-256-CTR). `download`, `download_file` and `download_media` do not use it: they send `cdn_supported: false` and are served from the regular DCs
+- `Client::download_file_cdn` follows `upload.fileCdnRedirect`: CDN handshake with the `help.getCdnConfig` keys, `initConnection` with `n/a` device fields, AES-256-CTR decryption, SHA-256 part verification, `upload.reuploadCdnFile` and `upload.getCdnFileHashes` on the main DC, and a return to the main DC when the CDN token expires. `cdn_download::CdnDownloader` is the lower-level piece. `download`, `download_file` and `download_media` do not use it: they send `cdn_supported: false` and are served from the regular DCs
 
 ---
 

@@ -474,6 +474,47 @@ impl Connection {
         transport: &TransportKind,
         dc_id: i16,
     ) -> Result<Self, ConnectError> {
+        Self::connect_raw_inner(addr, socks5, mtproxy, transport, dc_id, None).await
+    }
+
+    /// Open a connection to a CDN DC and run the DH key exchange against it.
+    ///
+    /// CDN DCs sign with the keys from `help.getCdnConfig` (not the built-in
+    /// ones) and expect the dc-tagged `p_q_inner_data_dc`, so this differs from
+    /// [`Self::connect_raw`] in exactly those two places. `cdn_keys` must not be
+    /// empty.
+    pub async fn connect_cdn(
+        addr: &str,
+        socks5: Option<&crate::socks5::Socks5Config>,
+        mtproxy: Option<&crate::proxy::MtProxyConfig>,
+        transport: &TransportKind,
+        dc_id: i16,
+        cdn_keys: &[auth::CdnKey],
+    ) -> Result<Self, ConnectError> {
+        if cdn_keys.is_empty() {
+            return Err(ConnectError::other(
+                "CDN handshake needs at least one CDN public key",
+            ));
+        }
+        Self::connect_raw_inner(
+            addr,
+            socks5,
+            mtproxy,
+            transport,
+            dc_id,
+            Some(cdn_keys.to_vec()),
+        )
+        .await
+    }
+
+    async fn connect_raw_inner(
+        addr: &str,
+        socks5: Option<&crate::socks5::Socks5Config>,
+        mtproxy: Option<&crate::proxy::MtProxyConfig>,
+        transport: &TransportKind,
+        dc_id: i16,
+        cdn_keys: Option<Vec<auth::CdnKey>>,
+    ) -> Result<Self, ConnectError> {
         let t_label = match transport {
             TransportKind::Abridged => "Abridged",
             TransportKind::Obfuscated { .. } => "Obfuscated",
@@ -508,8 +549,11 @@ impl Connection {
             .await?;
             let res_pq: tl::enums::ResPq = recv_frame_plain(&mut stream, &frame_kind).await?;
 
-            let (req2, s2) = auth::step2(s1, res_pq, dc_id as i32)
-                .map_err(|e| ConnectError::other(e.to_string()))?;
+            let step2_result = match cdn_keys.as_deref() {
+                Some(keys) => auth::step2_cdn(s1, res_pq, dc_id as i32, keys),
+                None => auth::step2(s1, res_pq, dc_id as i32),
+            };
+            let (req2, s2) = step2_result.map_err(|e| ConnectError::other(e.to_string()))?;
             send_frame(
                 &mut stream,
                 &plain.pack(&req2).to_plaintext_bytes(),
@@ -841,4 +885,18 @@ pub async fn connect_to_dc(
     mtproxy: Option<&crate::proxy::MtProxyConfig>,
 ) -> Result<(TcpStream, FrameKind, EncryptedSession), ConnectError> {
     Connection::connect_to_dc(addr, dc_id, transport, socks5, mtproxy).await
+}
+
+/// Open a connection to a CDN DC and complete the CDN DH handshake with the
+/// public keys from `help.getCdnConfig`. Returns `(stream, frame_kind, session)`.
+pub async fn connect_cdn_dc(
+    addr: &str,
+    dc_id: i16,
+    transport: &TransportKind,
+    socks5: Option<&crate::socks5::Socks5Config>,
+    mtproxy: Option<&crate::proxy::MtProxyConfig>,
+    cdn_keys: &[auth::CdnKey],
+) -> Result<(TcpStream, FrameKind, EncryptedSession), ConnectError> {
+    let conn = Connection::connect_cdn(addr, socks5, mtproxy, transport, dc_id, cdn_keys).await?;
+    Ok((conn.stream, conn.frame_kind, conn.enc))
 }
