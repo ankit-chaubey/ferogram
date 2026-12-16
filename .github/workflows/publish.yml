@@ -30,6 +30,7 @@ jobs:
       publish: ${{ steps.mode.outputs.publish }}
       crates: ${{ steps.plan.outputs.crates }}
       count: ${{ steps.plan.outputs.count }}
+      rows: ${{ steps.plan.outputs.rows }}
     steps:
       - uses: actions/checkout@v6
 
@@ -79,6 +80,10 @@ jobs:
                   ["cargo", "metadata", "--format-version", "1", "--no-deps"]
               )
           )
+
+          def fail(message):
+              print("::error::" + message)
+              sys.exit(1)
 
           def publishable(pkg):
               registries = pkg["publish"]
@@ -130,7 +135,7 @@ jobs:
           while waiting:
               ready = [name for name, deps in waiting.items() if not deps]
               if not ready:
-                  sys.exit("dependency cycle between workspace crates: " + ", ".join(waiting))
+                  fail("dependency cycle between workspace crates: " + ", ".join(waiting))
               for name in ready:
                   order.append(name)
                   del waiting[name]
@@ -141,10 +146,9 @@ jobs:
           todo = []
           for name in order:
               version = packages[name]["version"]
-              if on_crates_io(name, version):
-                  rows.append((name, version, "already on crates.io, skipped"))
-              else:
-                  rows.append((name, version, "to publish"))
+              existed = on_crates_io(name, version)
+              rows.append({"name": name, "version": version, "existed": existed})
+              if not existed:
                   todo.append(name)
 
           with open("Cargo.toml", "rb") as handle:
@@ -153,20 +157,15 @@ jobs:
           if tag and todo:
               expected = tag[1:] if tag.startswith("v") else tag
               if expected != workspace_version:
-                  sys.exit(
-                      f"tag {tag} does not match the workspace version {workspace_version}"
-                  )
+                  fail(f"tag {tag} does not match the workspace version {workspace_version}")
 
-          mode = "publish" if os.environ["PUBLISH"] == "true" else "dry run"
-          lines = [f"### crates.io plan ({mode})", "", "| crate | version | status |", "|---|---|---|"]
-          lines += [f"| {n} | {v} | {s} |" for n, v, s in rows]
-          summary = "\n".join(lines) + "\n"
-          print(summary)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
-              handle.write(summary)
+          for row in rows:
+              state = "already on crates.io" if row["existed"] else "to publish"
+              print(f"{row['name']} {row['version']}: {state}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
               handle.write("crates=" + json.dumps(todo) + "\n")
               handle.write("count=" + str(len(todo)) + "\n")
+              handle.write("rows=" + json.dumps(rows) + "\n")
           PY
 
   verify:
@@ -335,3 +334,112 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           CRATE: ${{ matrix.crate }}
         run: cargo publish -p "$CRATE"
+
+  summary:
+    needs: [plan, verify, dry-run, publish]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Write results
+        env:
+          ROWS: ${{ needs.plan.outputs.rows }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+          VERIFY: ${{ needs.verify.result }}
+          DRY_RUN: ${{ needs.dry-run.result }}
+          PUBLISH_JOB: ${{ needs.publish.result }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          rows = json.loads(os.environ["ROWS"])
+          publishing = os.environ["PUBLISH"] == "true"
+          verify = os.environ["VERIFY"]
+          dry_run = os.environ["DRY_RUN"]
+          publish_job = os.environ["PUBLISH_JOB"]
+
+          def word(result):
+              return {
+                  "success": "passed",
+                  "failure": "failed",
+                  "cancelled": "was cancelled",
+                  "skipped": "did not run",
+              }.get(result, result)
+
+          def index_path(name):
+              name = name.lower()
+              if len(name) == 1:
+                  return "1/" + name
+              if len(name) == 2:
+                  return "2/" + name
+              if len(name) == 3:
+                  return "3/" + name[0] + "/" + name
+              return name[:2] + "/" + name[2:4] + "/" + name
+
+          def on_crates_io(name, version, patient):
+              url = "https://index.crates.io/" + index_path(name)
+              attempts = 10 if patient else 2
+              for attempt in range(attempts):
+                  try:
+                      with urllib.request.urlopen(url, timeout=30) as response:
+                          body = response.read().decode()
+                      if any(
+                          json.loads(line)["vers"] == version
+                          for line in body.splitlines()
+                          if line.strip()
+                      ):
+                          return True
+                  except urllib.error.URLError:
+                      pass
+                  if attempt + 1 < attempts:
+                      time.sleep(6)
+              return False
+
+          planned = [row for row in rows if not row["existed"]]
+          table = []
+          published = 0
+          for row in rows:
+              name, version = row["name"], row["version"]
+              link = f"[{name}](https://crates.io/crates/{name}/{version})"
+              if row["existed"]:
+                  status = "skipped, already on crates.io"
+              elif not publishing:
+                  status = f"dry run {word(dry_run)}"
+              elif on_crates_io(name, version, publish_job == "success"):
+                  status = "published"
+                  published += 1
+              elif verify != "success":
+                  status = f"not published, verify {word(verify)}"
+              elif publish_job == "success":
+                  status = "uploaded, not visible on the index yet"
+              else:
+                  status = f"not published, publish {word(publish_job)}"
+              table.append(f"| {link} | {version} | {status} |")
+
+          if publishing:
+              heading = "crates.io publish results"
+              if not planned:
+                  headline = "Nothing to publish: every crate version is already on crates.io."
+              else:
+                  headline = f"Published {published} of {len(planned)} planned crates."
+          else:
+              heading = "crates.io dry run results"
+              if not planned:
+                  headline = "Nothing to publish: every crate version is already on crates.io."
+              elif dry_run == "success":
+                  headline = f"Dry run passed for {len(planned)} crates. Nothing was uploaded."
+              else:
+                  headline = f"Dry run {word(dry_run)}. Nothing was uploaded."
+
+          jobs = f"verify: {verify}, " + ("publish: " + publish_job if publishing else "dry run: " + dry_run)
+          lines = [f"### {heading}", "", headline, "", jobs, "", "| crate | version | result |", "|---|---|---|"]
+          lines += table
+          text = "\n".join(lines) + "\n"
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
+              handle.write(text)
+          PY
