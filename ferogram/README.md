@@ -30,6 +30,7 @@ This is the main client crate and the recommended starting point for new project
 - [Getting started](#getting-started)
 - [Quick start](#quick-start)
 - [Python support](#python-support)
+- [Other languages](#other-languages)
 - [Features](#features)
 - [Connecting](#connecting)
 - [Session backends](#session-backends)
@@ -131,6 +132,14 @@ Install it from [PyPI](https://pypi.org/project/ferogram). Pre-built wheels are 
 ```bash
 pip install ferogram
 ```
+
+---
+
+## Other languages
+
+The [`ferogram-ffi`](https://github.com/ankit-chaubey/ferogram/tree/main/ferogram-ffi) crate exposes ferogram as a small C ABI: one shared library, one header, and a JSON schema of every Telegram function. Any language that can load a shared library can use it, and prebuilt libraries for Linux, macOS, Windows, Android and iOS are published in the [ferogram bindings releases](https://github.com/ferogram-dev/bindings/releases).
+
+Ready-made wrappers for Python, Kotlin, Java, Go, Node.js / TypeScript and C++ live in [ferogram bindings](https://github.com/ferogram-dev/bindings). They are built from the [ferogram repository](https://github.com/ankit-chaubey/ferogram).
 
 ---
 
