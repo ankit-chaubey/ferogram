@@ -146,15 +146,17 @@ impl ClientBuilder {
     /// Useful for `LibSqlBackend` (bundled SQLite, no system dep) or any
     /// custom persistence layer:
     /// ```rust,no_run
-    /// # use ferogram::{Client};
-    /// # #[cfg(feature = "libsql-session")] {
-    /// # use ferogram::LibSqlBackend;
+    /// # #[cfg(feature = "libsql-session")]
+    /// # #[tokio::main] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use ferogram::{Client, LibSqlBackend};
     /// use std::sync::Arc;
     /// let (client, _) = Client::builder()
-    /// .api_id(12345).api_hash("abc")
-    /// .session_backend(Arc::new(LibSqlBackend::new("my.db")))
-    /// .connect().await?;
-    /// # }
+    ///     .api_id(12345).api_hash("abc")
+    ///     .session_backend(Arc::new(LibSqlBackend::open_local("my.db")?))
+    ///     .connect().await?;
+    /// # Ok(()) }
+    /// # #[cfg(not(feature = "libsql-session"))]
+    /// # fn main() {}
     /// ```
     pub fn session_backend(mut self, backend: Arc<dyn SessionBackend>) -> Self {
         self.session_backend = backend;
