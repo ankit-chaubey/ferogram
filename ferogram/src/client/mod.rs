@@ -4078,6 +4078,17 @@ impl Client {
         <R::Return as tl::Deserializable>::from_bytes_exact(&body).map_err(Into::into)
     }
 
+    /// Like [`invoke_on_dc`](Self::invoke_on_dc) but routed through the
+    /// transfer pool, which opens extra connections to a busy media DC.
+    pub async fn invoke_transfer_on_dc<R: RemoteCall>(
+        &self,
+        dc_id: i32,
+        req: &R,
+    ) -> Result<R::Return, InvocationError> {
+        let body = self.rpc_transfer_on_dc(dc_id, req).await?;
+        <R::Return as tl::Deserializable>::from_bytes_exact(&body).map_err(Into::into)
+    }
+
     /// Ensure `dc_id` has a connection in the pool that has completed
     /// `invokeWithLayer(initConnection(...))` -- and, for foreign DCs,
     /// `auth.importAuthorization` -- for the *current* session.

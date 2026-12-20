@@ -44,8 +44,8 @@ use crate::pool::build_msgs_ack_ping_body;
 
 const PING_DELAY: Duration = Duration::from_secs(60);
 const READ_TIMEOUT: Duration = Duration::from_secs(90);
-const READ_BUF_CAP: usize = (1024 * 1024) + (8 * 1024);
 const READ_SCRATCH_CAP: usize = 64 * 1024;
+const READ_BUF_CAP: usize = (1024 * 1024) + (8 * 1024) + READ_SCRATCH_CAP;
 
 #[derive(Debug)]
 enum MsgState {
