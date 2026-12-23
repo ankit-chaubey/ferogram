@@ -2722,11 +2722,17 @@ impl Client {
         // will return None from get_difference/get_channel_difference when a diff
         // is already in flight for that channel/session.
 
+        const MAX_DIFF_RETRIES: u32 = 5;
+        let mut diff_retries: u32 = 0;
+
         loop {
             let get_diff_req = self.inner.message_box.lock().await.get_difference();
             if let Some(req) = get_diff_req {
                 tracing::debug!("[ferogram::client] running getDifference");
                 let body = self.rpc_call_raw(&req).await;
+                if body.is_ok() {
+                    diff_retries = 0;
+                }
                 match body {
                     Ok(raw) => {
                         let diff = {
@@ -2783,17 +2789,26 @@ impl Client {
                     }
                     Err(e) => {
                         tracing::warn!("[ferogram::client] getDifference RPC failed: {e}");
-                        self.inner.message_box.lock().await.abort_difference();
                         // IO/transport error or 401 auth failure means the connection is
                         // dead or the session was invalidated. Break out so the reconnect
                         // path can notify diff_notify and start a fresh diff task once
                         // the connection (and auth key) is back.
                         let is_auth_error = matches!(&e, InvocationError::Rpc(r) if r.code == 401);
                         if matches!(&e, InvocationError::Io(_)) || is_auth_error {
+                            self.inner.message_box.lock().await.abort_difference();
                             break;
                         }
-                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                        continue; // let channel diffs run even when common diff RPC fails (server-side error)
+                        diff_retries += 1;
+                        if diff_retries >= MAX_DIFF_RETRIES {
+                            diff_retries = 0;
+                            self.inner.message_box.lock().await.abort_difference();
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_secs(
+                                5 * u64::from(diff_retries),
+                            ))
+                            .await;
+                        }
+                        continue;
                     }
                 }
                 continue;
