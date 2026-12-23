@@ -494,7 +494,7 @@ pub(crate) struct ClientInner {
     /// Wakes the persistent diff task when a deadline fires or a reconnect completes.
     /// A single long-lived task owns the sequential diff loop, and callers
     /// just notify it instead of spawning new tasks.
-    diff_notify: std::sync::Arc<tokio::sync::Notify>,
+    pub(crate) diff_notify: std::sync::Arc<tokio::sync::Notify>,
 
     /// `future_auth_token` captured from a previous `sign_out()` call (or
     /// restored from the loaded session). Replayed automatically by
@@ -2402,6 +2402,7 @@ impl Client {
                             },
                         ),
                     );
+                    self.inner.diff_notify.notify_one();
                 }
                 return;
             }
@@ -3196,6 +3197,7 @@ impl Client {
     async fn feed_own_updates(&self, body: &[u8]) {
         if let Some(parsed) = message_box::classify_own_response(body) {
             let _ = self.inner.message_box.lock().await.process_updates(parsed);
+            self.inner.diff_notify.notify_one();
         }
     }
 

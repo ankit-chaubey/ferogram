@@ -767,6 +767,7 @@ impl IncomingMessage {
                         channel_id,
                     },
                 );
+                client.inner.diff_notify.notify_one();
                 Ok(())
             }
             _ => {
