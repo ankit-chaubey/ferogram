@@ -879,3 +879,51 @@ fn test_pts_gap_does_not_advance_pts_before_apply() {
         "pts must not advance until diff is applied"
     );
 }
+
+fn channel_too_long(channel_id: i64, pts: Option<i32>) -> UpdatesLike {
+    UpdatesLike::Updates(Box::new(tl::enums::Updates::Updates(tl::types::Updates {
+        updates: vec![tl::enums::Update::ChannelTooLong(
+            tl::types::UpdateChannelTooLong {
+                channel_id,
+                pts,
+                last_msg_date: None,
+                last_msg_id: None,
+            },
+        )],
+        users: Vec::new(),
+        chats: Vec::new(),
+        date: NO_DATE,
+        seq: NO_SEQ,
+    })))
+}
+
+#[test]
+fn test_channel_too_long_keeps_local_pts() {
+    reset_time();
+    let mut mb = MessageBoxes::new();
+    mb.try_set_channel_state(111, 100);
+
+    assert_eq!(
+        mb.process_updates(channel_too_long(111, Some(500))),
+        ok_empty()
+    );
+
+    let (id, diff) = mb.get_channel_difference().unwrap();
+    assert_eq!(id, 111);
+    assert_eq!(diff.pts, 100);
+}
+
+#[test]
+fn test_channel_too_long_untracked_uses_given_pts() {
+    reset_time();
+    let mut mb = MessageBoxes::new();
+
+    assert_eq!(
+        mb.process_updates(channel_too_long(111, Some(500))),
+        ok_empty()
+    );
+
+    let (id, diff) = mb.get_channel_difference().unwrap();
+    assert_eq!(id, 111);
+    assert_eq!(diff.pts, 500);
+}

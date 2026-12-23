@@ -582,7 +582,9 @@ impl MessageBoxes {
             // ChannelTooLong is handled specially.
             if let tl::enums::Update::ChannelTooLong(ref u) = update {
                 let key = Key::Channel(u.channel_id);
-                if let Some(pts) = u.pts {
+                if let Some(pts) = u.pts
+                    && self.entry(key).is_none()
+                {
                     self.set_entry(LiveEntry {
                         key,
                         pts,
