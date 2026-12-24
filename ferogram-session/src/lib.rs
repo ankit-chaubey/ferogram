@@ -2032,8 +2032,28 @@ impl SqliteBackend {
 
     /// Write the full session into the database inside a single transaction.
     fn write_session(conn: &rusqlite::Connection, s: &PersistedSession) -> io::Result<()> {
+        Self::transact(conn, |conn| Self::write_session_body(conn, s))
+    }
+
+    fn transact<T>(
+        conn: &rusqlite::Connection,
+        f: impl FnOnce(&rusqlite::Connection) -> io::Result<T>,
+    ) -> io::Result<T> {
         conn.execute_batch("BEGIN IMMEDIATE")
             .map_err(Self::map_err)?;
+        match f(conn) {
+            Ok(v) => {
+                conn.execute_batch("COMMIT").map_err(Self::map_err)?;
+                Ok(v)
+            }
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        }
+    }
+
+    fn write_session_body(conn: &rusqlite::Connection, s: &PersistedSession) -> io::Result<()> {
 
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('home_dc_id', ?1)
@@ -2124,7 +2144,7 @@ impl SqliteBackend {
             .map_err(Self::map_err)?;
         }
 
-        conn.execute_batch("COMMIT").map_err(Self::map_err)
+        Ok(())
     }
 }
 
@@ -2149,17 +2169,17 @@ impl SessionBackend for SqliteBackend {
 
     fn delete(&self) -> io::Result<()> {
         let conn = self.conn.lock().unwrap();
-        conn.execute_batch(
-            "BEGIN IMMEDIATE;
-             DELETE FROM meta;
-             DELETE FROM dcs;
-             DELETE FROM update_state;
-             DELETE FROM channel_pts;
-             DELETE FROM peers;
-             DELETE FROM min_peers;
-             COMMIT;",
-        )
-        .map_err(Self::map_err)
+        Self::transact(&conn, |conn| {
+            conn.execute_batch(
+                "DELETE FROM meta;
+                 DELETE FROM dcs;
+                 DELETE FROM update_state;
+                 DELETE FROM channel_pts;
+                 DELETE FROM peers;
+                 DELETE FROM min_peers;",
+            )
+            .map_err(Self::map_err)
+        })
     }
 
     fn name(&self) -> &str {
@@ -2280,6 +2300,35 @@ impl SessionBackend for SqliteBackend {
 #[cfg(all(test, feature = "sqlite-session"))]
 mod sqlite_backend_tests {
     use super::*;
+
+    fn peer(id: i64) -> CachedPeer {
+        CachedPeer {
+            id,
+            access_hash: 1,
+            is_channel: false,
+            is_chat: false,
+            channel_kind: None,
+            is_community: false,
+        }
+    }
+
+    #[test]
+    fn failed_save_rolls_back_and_next_save_works() {
+        let b = SqliteBackend::in_memory().unwrap();
+        let bad = PersistedSession {
+            home_dc_id: 2,
+            peers: vec![peer(7), peer(7)],
+            ..Default::default()
+        };
+        assert!(b.save(&bad).is_err());
+
+        let good = PersistedSession {
+            home_dc_id: 4,
+            ..Default::default()
+        };
+        b.save(&good).unwrap();
+        assert_eq!(b.load().unwrap().unwrap().home_dc_id, 4);
+    }
 
     #[test]
     fn future_auth_token_roundtrip() {
@@ -2660,7 +2709,27 @@ impl LibSqlBackend {
         conn: &libsql::Connection,
         s: &PersistedSession,
     ) -> Result<(), libsql::Error> {
-        conn.execute_batch("BEGIN IMMEDIATE").await.map(|_| ())?;
+        Self::transact(conn, Self::write_session_body(conn, s)).await
+    }
+
+    async fn transact<F>(conn: &libsql::Connection, body: F) -> Result<(), libsql::Error>
+    where
+        F: std::future::Future<Output = Result<(), libsql::Error>>,
+    {
+        conn.execute_batch("BEGIN IMMEDIATE").await?;
+        match body.await {
+            Ok(()) => conn.execute_batch("COMMIT").await.map(|_| ()),
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK").await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn write_session_body(
+        conn: &libsql::Connection,
+        s: &PersistedSession,
+    ) -> Result<(), libsql::Error> {
 
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('home_dc_id', ?1)
@@ -2747,7 +2816,7 @@ impl LibSqlBackend {
             .await?;
         }
 
-        conn.execute_batch("COMMIT").await.map(|_| ())
+        Ok(())
     }
 }
 
@@ -2775,18 +2844,19 @@ impl SessionBackend for LibSqlBackend {
     fn delete(&self) -> io::Result<()> {
         let conn = self.conn.clone();
         Self::block(async move {
-            conn.execute_batch(
-                "BEGIN IMMEDIATE;
-                 DELETE FROM meta;
-                 DELETE FROM dcs;
-                 DELETE FROM update_state;
-                 DELETE FROM channel_pts;
-                 DELETE FROM peers;
-                 DELETE FROM min_peers;
-                 COMMIT;",
-            )
+            Self::transact(&conn, async {
+                conn.execute_batch(
+                    "DELETE FROM meta;
+                     DELETE FROM dcs;
+                     DELETE FROM update_state;
+                     DELETE FROM channel_pts;
+                     DELETE FROM peers;
+                     DELETE FROM min_peers;",
+                )
+                .await
+                .map(|_| ())
+            })
             .await
-            .map(|_| ())
         })
     }
 
@@ -2923,6 +2993,33 @@ mod libsql_backend_tests {
         let conn = db.connect().unwrap();
         LibSqlBackend::apply_schema(&conn).await.unwrap();
         conn
+    }
+
+    #[tokio::test]
+    async fn failed_save_rolls_back_and_next_save_works() {
+        let conn = open_in_memory().await;
+        let peer = |id| CachedPeer {
+            id,
+            access_hash: 1,
+            is_channel: false,
+            is_chat: false,
+            channel_kind: None,
+            is_community: false,
+        };
+        let bad = PersistedSession {
+            home_dc_id: 2,
+            peers: vec![peer(7), peer(7)],
+            ..Default::default()
+        };
+        assert!(LibSqlBackend::write_session_async(&conn, &bad).await.is_err());
+
+        let good = PersistedSession {
+            home_dc_id: 4,
+            ..Default::default()
+        };
+        LibSqlBackend::write_session_async(&conn, &good).await.unwrap();
+        let loaded = LibSqlBackend::read_session_async(&conn).await.unwrap();
+        assert_eq!(loaded.home_dc_id, 4);
     }
 
     #[tokio::test]
