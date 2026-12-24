@@ -12,6 +12,7 @@
  * to those terms.
  */
 
+use crate::marks::{self, Mark};
 use ferogram_tl_types as tl;
 
 // Markdown V1 (legacy, retained for backward compatibility)
@@ -590,61 +591,67 @@ pub fn generate_markdown_v2(text: &str, entities: &[tl::enums::MessageEntity]) -
     let mut bq_ranges: Vec<BqRange> = Vec::new();
     let mut pre_ranges: Vec<(i32, i32)> = Vec::new();
     let mut code_ranges: Vec<(i32, i32)> = Vec::new();
-    let mut insertions: Vec<(i32, bool, String)> = Vec::new();
+    let mut insertions: Vec<Mark> = Vec::new();
 
     for ent in entities {
         match ent {
-            ME::Bold(e) => {
-                insertions.push((e.offset, true, "*".into()));
-                insertions.push((e.offset + e.length, false, "*".into()));
-            }
+            ME::Bold(e) => marks::pair(&mut insertions, e.offset, e.length, "*".into(), "*".into()),
             ME::Italic(e) => {
-                insertions.push((e.offset, true, "_".into()));
-                insertions.push((e.offset + e.length, false, "_".into()));
+                marks::pair(&mut insertions, e.offset, e.length, "_".into(), "_".into())
             }
-            ME::Underline(e) => {
-                insertions.push((e.offset, true, "__".into()));
-                insertions.push((e.offset + e.length, false, "__".into()));
-            }
+            ME::Underline(e) => marks::pair(
+                &mut insertions,
+                e.offset,
+                e.length,
+                "__".into(),
+                "__".into(),
+            ),
             ME::Strike(e) => {
-                insertions.push((e.offset, true, "~".into()));
-                insertions.push((e.offset + e.length, false, "~".into()));
+                marks::pair(&mut insertions, e.offset, e.length, "~".into(), "~".into())
             }
-            ME::Spoiler(e) => {
-                insertions.push((e.offset, true, "||".into()));
-                insertions.push((e.offset + e.length, false, "||".into()));
-            }
+            ME::Spoiler(e) => marks::pair(
+                &mut insertions,
+                e.offset,
+                e.length,
+                "||".into(),
+                "||".into(),
+            ),
             ME::Code(e) => {
-                insertions.push((e.offset, true, "`".into()));
-                insertions.push((e.offset + e.length, false, "`".into()));
+                marks::pair(&mut insertions, e.offset, e.length, "`".into(), "`".into());
                 code_ranges.push((e.offset, e.offset + e.length));
             }
             ME::Pre(e) => {
                 let lang = e.language.trim();
-                insertions.push((e.offset, true, format!("```{lang}\n")));
-                insertions.push((e.offset + e.length, false, "\n```".into()));
+                marks::pair(
+                    &mut insertions,
+                    e.offset,
+                    e.length,
+                    format!("```{lang}\n"),
+                    "\n```".into(),
+                );
                 pre_ranges.push((e.offset, e.offset + e.length));
             }
-            ME::TextUrl(e) => {
-                insertions.push((e.offset, true, "[".into()));
-                insertions.push((e.offset + e.length, false, format!("]({})", e.url)));
-            }
-            ME::MentionName(e) => {
-                insertions.push((e.offset, true, "[".into()));
-                insertions.push((
-                    e.offset + e.length,
-                    false,
-                    format!("](tg://user?id={})", e.user_id),
-                ));
-            }
-            ME::CustomEmoji(e) => {
-                insertions.push((e.offset, true, "![".into()));
-                insertions.push((
-                    e.offset + e.length,
-                    false,
-                    format!("](tg://emoji?id={})", e.document_id),
-                ));
-            }
+            ME::TextUrl(e) => marks::pair(
+                &mut insertions,
+                e.offset,
+                e.length,
+                "[".into(),
+                format!("]({})", escape_link_url(&e.url)),
+            ),
+            ME::MentionName(e) => marks::pair(
+                &mut insertions,
+                e.offset,
+                e.length,
+                "[".into(),
+                format!("](tg://user?id={})", e.user_id),
+            ),
+            ME::CustomEmoji(e) => marks::pair(
+                &mut insertions,
+                e.offset,
+                e.length,
+                "![".into(),
+                format!("](tg://emoji?id={})", e.document_id),
+            ),
             ME::Blockquote(e) => {
                 bq_ranges.push(BqRange {
                     offset: e.offset,
@@ -656,9 +663,7 @@ pub fn generate_markdown_v2(text: &str, entities: &[tl::enums::MessageEntity]) -
         }
     }
 
-    insertions.sort_by(|(a_pos, a_open, _), (b_pos, b_open, _)| {
-        a_pos.cmp(b_pos).then_with(|| b_open.cmp(a_open))
-    });
+    marks::order(&mut insertions);
 
     let mut result = String::with_capacity(text.len() + 64);
     let mut ins_idx = 0;
@@ -666,8 +671,8 @@ pub fn generate_markdown_v2(text: &str, entities: &[tl::enums::MessageEntity]) -
     let mut at_line_start = true;
 
     for ch in text.chars() {
-        while ins_idx < insertions.len() && insertions[ins_idx].0 <= utf16_pos {
-            result.push_str(&insertions[ins_idx].2);
+        while ins_idx < insertions.len() && insertions[ins_idx].pos <= utf16_pos {
+            result.push_str(&insertions[ins_idx].text);
             ins_idx += 1;
         }
 
@@ -700,12 +705,22 @@ pub fn generate_markdown_v2(text: &str, entities: &[tl::enums::MessageEntity]) -
         utf16_pos += ch.len_utf16() as i32;
         at_line_start = ch == '\n';
     }
-    while ins_idx < insertions.len() {
-        result.push_str(&insertions[ins_idx].2);
-        ins_idx += 1;
+    for m in &insertions[ins_idx..] {
+        result.push_str(&m.text);
     }
 
     result
+}
+
+fn escape_link_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for c in url.chars() {
+        if c == ')' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Generate Telegram markdown from plain text + entities.
@@ -772,9 +787,13 @@ fn parse_link_entity(
     if j >= n || j + 1 >= n || chars[j + 1] != '(' {
         return None;
     }
-    let link_start = j + 2;
-    let mut k = link_start;
+    let mut url = String::new();
+    let mut k = j + 2;
     while k < n && chars[k] != ')' {
+        if chars[k] == '\\' && matches!(chars.get(k + 1), Some(')' | '\\')) {
+            k += 1;
+        }
+        url.push(chars[k]);
         k += 1;
     }
     if k >= n {
@@ -782,7 +801,6 @@ fn parse_link_entity(
     }
 
     let inner_text: String = chars[text_start..j].iter().collect();
-    let url: String = chars[link_start..k].iter().collect();
     let ent_off = utf16_off_in;
     for c in inner_text.chars() {
         out.push(c);

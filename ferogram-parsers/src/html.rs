@@ -12,6 +12,7 @@
  * to those terms.
  */
 
+use crate::marks::{self, Mark};
 #[cfg(not(feature = "html5ever"))]
 use crate::rich_common::{decode_html_entities, parse_tag};
 use crate::rich_common::{parse_tg_time_format, tg_time_flags_to_format};
@@ -29,7 +30,12 @@ pub fn parse_html(html: &str) -> (String, Vec<tl::enums::MessageEntity>) {
     let mut i = 0;
 
     while i < len {
-        if bytes[i] == b'<' {
+        let is_tag = bytes[i] == b'<'
+            && bytes
+                .get(i + 1)
+                .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'/')
+            && bytes[i..].contains(&b'>');
+        if is_tag {
             let tag_start = i + 1;
             let mut j = tag_start;
             while j < len && bytes[j] != b'>' {
@@ -261,6 +267,7 @@ pub fn parse_html(html: &str) -> (String, Vec<tl::enums::MessageEntity>) {
             }
         } else {
             let text_start = i;
+            i += 1;
             while i < len && bytes[i] != b'<' {
                 i += 1;
             }
@@ -633,7 +640,7 @@ pub fn parse_html(html: &str) -> (String, Vec<tl::enums::MessageEntity>) {
 pub fn generate_html(text: &str, entities: &[tl::enums::MessageEntity]) -> String {
     use tl::enums::MessageEntity as ME;
 
-    let mut markers: Vec<(i32, bool, String)> = Vec::new();
+    let mut markers: Vec<Mark> = Vec::new();
 
     for ent in entities {
         let (off, len, open, close) = match ent {
@@ -652,7 +659,7 @@ pub fn generate_html(text: &str, entities: &[tl::enums::MessageEntity]) -> Strin
                 let lang = if e.language.is_empty() {
                     String::new()
                 } else {
-                    format!(" class=\"language-{}\"", e.language)
+                    format!(" class=\"language-{}\"", escape_html(&e.language))
                 };
                 (
                     e.offset,
@@ -698,22 +705,19 @@ pub fn generate_html(text: &str, entities: &[tl::enums::MessageEntity]) -> Strin
             }
             _ => continue,
         };
-        markers.push((off, true, open));
-        markers.push((off + len, false, close));
+        marks::pair(&mut markers, off, len, open, close);
     }
 
-    markers.sort_by(|(a_pos, a_open, _), (b_pos, b_open, _)| {
-        a_pos.cmp(b_pos).then_with(|| b_open.cmp(a_open))
-    });
+    marks::order(&mut markers);
 
     let mut result =
-        String::with_capacity(text.len() + markers.iter().map(|(_, _, s)| s.len()).sum::<usize>());
+        String::with_capacity(text.len() + markers.iter().map(|m| m.text.len()).sum::<usize>());
     let mut marker_idx = 0;
     let mut utf16_pos: i32 = 0;
 
     for ch in text.chars() {
-        while marker_idx < markers.len() && markers[marker_idx].0 <= utf16_pos {
-            result.push_str(&markers[marker_idx].2);
+        while marker_idx < markers.len() && markers[marker_idx].pos <= utf16_pos {
+            result.push_str(&markers[marker_idx].text);
             marker_idx += 1;
         }
         match ch {
@@ -725,9 +729,8 @@ pub fn generate_html(text: &str, entities: &[tl::enums::MessageEntity]) -> Strin
         }
         utf16_pos += ch.len_utf16() as i32;
     }
-    while marker_idx < markers.len() {
-        result.push_str(&markers[marker_idx].2);
-        marker_idx += 1;
+    for m in &markers[marker_idx..] {
+        result.push_str(&m.text);
     }
 
     result

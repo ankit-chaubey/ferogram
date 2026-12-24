@@ -87,6 +87,7 @@
 
 mod html;
 mod markdown;
+mod marks;
 mod rich_common;
 mod rich_html;
 mod rich_markdown;
@@ -102,6 +103,9 @@ pub use rich_common::parse_rich_inline_md;
 pub use rich_markdown::parse_rich_markdown;
 
 pub use rich_html::{parse_rich_html, parse_rich_html_inline};
+
+#[cfg(test)]
+mod generate_tests;
 
 #[cfg(test)]
 mod tests {
