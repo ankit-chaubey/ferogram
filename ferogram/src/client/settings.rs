@@ -31,7 +31,7 @@ impl Client {
             top_msg_id: None,
             saved_peer_id: None,
         };
-        self.rpc_write(&req).await
+        self.drain_history(&req).await
     }
 
     /// Clear the recent reactions list shown in the reaction picker.

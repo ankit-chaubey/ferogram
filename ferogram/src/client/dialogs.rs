@@ -203,7 +203,7 @@ impl Client {
             peer: input_peer,
             top_msg_id: None,
         };
-        self.rpc_write(&req).await
+        self.drain_history(&req).await
     }
 
     /// Join a public chat or channel by username/peer.

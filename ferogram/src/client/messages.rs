@@ -1218,7 +1218,7 @@ impl Client {
             top_msg_id: None,
             saved_peer_id: None,
         };
-        self.rpc_write(&req).await
+        self.drain_history(&req).await
     }
 
     /// List a chat's scheduled messages - the ones queued to send later,

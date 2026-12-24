@@ -618,6 +618,7 @@ pub struct Client {
     _update_rx: Arc<Mutex<mpsc::Receiver<update::Update>>>,
 }
 
+mod affected;
 mod auth;
 mod bots;
 mod chats;
