@@ -67,6 +67,7 @@ pub mod chat;
 pub mod crypto;
 pub mod dh;
 pub mod error;
+mod seq;
 pub mod state;
 pub mod tl;
 pub mod transport;

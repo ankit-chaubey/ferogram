@@ -32,7 +32,7 @@
 //! Only established chats are stored; pending exchanges and the resend buffer
 //! live in memory only.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -101,6 +101,9 @@ pub struct SecretChatState {
     /// Ring buffer of (wire_out_seq_no, encrypted_blob) for Resend support.
     /// Not persisted: only valid for the current session.
     pub sent: VecDeque<(i32, Vec<u8>)>,
+    /// Wire seq numbers the peer still has to resend after a detected gap.
+    /// Not persisted.
+    pub(crate) gaps: BTreeSet<i32>,
 }
 
 impl SecretChatState {
@@ -129,6 +132,7 @@ impl SecretChatState {
             rekeying_state: RekeyingState::Idle,
             temp_rekey_map: HashMap::new(),
             sent: VecDeque::new(),
+            gaps: BTreeSet::new(),
         }
     }
 
@@ -344,6 +348,7 @@ impl SecretChatState {
             rekeying_state,
             temp_rekey_map,
             sent: VecDeque::new(),
+            gaps: BTreeSet::new(),
         })
     }
 }

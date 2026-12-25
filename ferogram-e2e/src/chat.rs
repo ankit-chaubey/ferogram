@@ -27,6 +27,7 @@ use crate::crypto::{
 };
 use crate::dh::{DEFAULT_LAYER, DhCacheEntry, DhContext, compute_shared_from_raw};
 use crate::error::E2eError;
+use crate::seq::Incoming;
 use crate::state::{ChatStore, RekeyingState, SecretChatState, TempChatState};
 use crate::tl::{
     DecryptedAction, DecryptedMedia, DecryptedMessage, DecryptedMessageLayer, make_random_bytes,
@@ -1049,23 +1050,28 @@ impl<T: E2eTransport> E2eClient<T> {
             let mut store = self.store.lock().await;
             let state = store.get_mut(chat_id)?;
 
-            let expected = state.wire_in_seq_no();
-            let got = layer_msg.out_seq_no;
-
-            let resend = if got > expected {
-                warn!(
-                    chat_id,
-                    expected, got, "secret chat seq_no gap; requesting resend"
-                );
-                Some(DecryptedAction::Resend {
-                    start_seq_no: expected,
-                    end_seq_no: got - 2,
-                })
-            } else {
-                None
+            let resend = match state.accept_incoming(layer_msg.out_seq_no) {
+                Incoming::Next | Incoming::Missed => None,
+                Incoming::Gap { start, end } => {
+                    warn!(
+                        chat_id,
+                        start, end, "secret chat seq_no gap; requesting resend"
+                    );
+                    Some(DecryptedAction::Resend {
+                        start_seq_no: start,
+                        end_seq_no: end,
+                    })
+                }
+                Incoming::Reject => {
+                    warn!(
+                        chat_id,
+                        got = layer_msg.out_seq_no,
+                        "dropping secret chat message with an invalid or repeated seq_no"
+                    );
+                    return Ok(None);
+                }
             };
 
-            state.in_seq_no += 1;
             state.ttr -= 1;
             if layer_msg.layer > 0 {
                 state.layer = layer_msg.layer;
