@@ -3215,9 +3215,10 @@ impl Client {
             } else {
                 self.resolve_outgoing_entities(Some(item.entities)).await
             };
+            let media = self.store_album_media(&input_peer, item.media).await?;
             multi.push(tl::enums::InputSingleMedia::InputSingleMedia(
                 tl::types::InputSingleMedia {
-                    media: item.media,
+                    media,
                     random_id: crate::random_i64_pub(),
                     message: item.caption,
                     entities,

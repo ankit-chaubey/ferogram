@@ -619,6 +619,7 @@ pub struct Client {
 }
 
 mod affected;
+mod album;
 mod auth;
 mod bots;
 mod chats;
