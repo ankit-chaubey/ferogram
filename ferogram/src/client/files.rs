@@ -1120,103 +1120,25 @@ impl Client {
         peer: impl Into<PeerRef>,
         msg_id: i32,
     ) -> Result<Vec<update::IncomingMessage>, InvocationError> {
-        use ferogram_tl_types as tl;
+        const WINDOW: i32 = 20;
+
         let peer = peer.into().resolve(self).await?;
-        let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
-
-        // Fetch the seed message first to get grouped_id
-        let seed_ids = vec![tl::enums::InputMessage::Id(tl::types::InputMessageId {
-            id: msg_id,
-        })];
-
-        let seed_msgs = match &input_peer {
-            tl::enums::InputPeer::Channel(c) => {
-                let req = tl::functions::channels::GetMessages {
-                    channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
-                        channel_id: c.channel_id,
-                        access_hash: c.access_hash,
-                    }),
-                    id: seed_ids,
-                };
-                let body = self.rpc_call_raw(&req).await?;
-                let mut cur = Cursor::from_slice(&body);
-                match tl::enums::messages::Messages::deserialize(&mut cur)? {
-                    tl::enums::messages::Messages::Messages(m) => m.messages,
-                    tl::enums::messages::Messages::Slice(m) => m.messages,
-                    tl::enums::messages::Messages::ChannelMessages(m) => m.messages,
-                    tl::enums::messages::Messages::NotModified(_) => vec![],
-                }
-            }
-            _ => {
-                let req = tl::functions::messages::GetMessages { id: seed_ids };
-                let body = self.rpc_call_raw(&req).await?;
-                let mut cur = Cursor::from_slice(&body);
-                match tl::enums::messages::Messages::deserialize(&mut cur)? {
-                    tl::enums::messages::Messages::Messages(m) => m.messages,
-                    tl::enums::messages::Messages::Slice(m) => m.messages,
-                    tl::enums::messages::Messages::ChannelMessages(m) => m.messages,
-                    tl::enums::messages::Messages::NotModified(_) => vec![],
-                }
-            }
-        };
-
-        // Extract grouped_id from the seed message
-        let grouped_id = seed_msgs.iter().find_map(|m| {
-            if let tl::enums::Message::Message(msg) = m {
-                msg.grouped_id
-            } else {
-                None
-            }
-        });
-
-        // If there's no grouped_id, just return the single message
-        let Some(gid) = grouped_id else {
-            return Ok(seed_msgs
+        let seed = self.get_messages(peer.clone(), &[msg_id]).await?;
+        let Some(group_id) = seed.iter().find_map(|m| m.grouped_id()) else {
+            return Ok(seed
                 .into_iter()
-                .map(update::IncomingMessage::from_raw)
+                .filter(|m| !matches!(m.raw, tl::enums::Message::Empty(_)))
                 .collect());
         };
 
-        // Fetch a window of messages around msg_id to find all members of the group
-        // Albums are always contiguous so a window of ±10 is more than enough
-        let window_start = (msg_id - 9).max(1);
-        let window_ids: Vec<tl::enums::InputMessage> = (window_start..=msg_id + 9)
-            .map(|id| tl::enums::InputMessage::Id(tl::types::InputMessageId { id }))
-            .collect();
-
-        let window_msgs = match &input_peer {
-            tl::enums::InputPeer::Channel(c) => {
-                let req = tl::functions::channels::GetMessages {
-                    channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
-                        channel_id: c.channel_id,
-                        access_hash: c.access_hash,
-                    }),
-                    id: window_ids,
-                };
-                let body = self.rpc_call_raw(&req).await?;
-                let mut cur = Cursor::from_slice(&body);
-                match tl::enums::messages::Messages::deserialize(&mut cur)? {
-                    tl::enums::messages::Messages::Messages(m) => m.messages,
-                    tl::enums::messages::Messages::Slice(m) => m.messages,
-                    tl::enums::messages::Messages::ChannelMessages(m) => m.messages,
-                    tl::enums::messages::Messages::NotModified(_) => vec![],
-                }
-            }
-            _ => seed_msgs,
-        };
-
-        let group: Vec<update::IncomingMessage> = window_msgs
+        let ids: Vec<i32> = ((msg_id - WINDOW).max(1)..=msg_id + WINDOW).collect();
+        let mut group: Vec<update::IncomingMessage> = self
+            .get_messages(peer.clone(), &ids)
+            .await?
             .into_iter()
-            .filter(|m| {
-                if let tl::enums::Message::Message(msg) = m {
-                    msg.grouped_id == Some(gid)
-                } else {
-                    false
-                }
-            })
-            .map(update::IncomingMessage::from_raw)
+            .filter(|m| m.grouped_id() == Some(group_id) && m.peer_id() == Some(&peer))
             .collect();
-
+        group.sort_by_key(|m| m.id());
         Ok(group)
     }
 
