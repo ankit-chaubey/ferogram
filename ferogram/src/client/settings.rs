@@ -22,13 +22,18 @@ use crate::{
 use ferogram_tl_types::{Cursor, Deserializable};
 
 impl Client {
-    /// Mark all unread reactions in a chat as read.
-    pub async fn read_reactions(&self, peer: impl Into<PeerRef>) -> Result<(), InvocationError> {
+    /// Mark all unread reactions in a chat as read. `topic_id` limits it to one
+    /// forum topic.
+    pub async fn read_reactions(
+        &self,
+        peer: impl Into<PeerRef>,
+        topic_id: Option<i32>,
+    ) -> Result<(), InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let req = tl::functions::messages::ReadReactions {
             peer: input_peer,
-            top_msg_id: None,
+            top_msg_id: topic_id,
             saved_peer_id: None,
         };
         self.drain_history(&req).await

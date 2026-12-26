@@ -25,45 +25,17 @@ use crate::{
 use ferogram_tl_types::{Cursor, Deserializable};
 
 impl Client {
-    /// Send a poll, built with [`crate::poll::PollBuilder`].
+    /// Send a poll, built with [`crate::poll::PollBuilder`]. The send options
+    /// (reply, topic, silent, schedule, send as, reply markup) come from `msg`.
     pub async fn send_poll(
         &self,
         peer: impl Into<PeerRef>,
         poll: crate::poll::PollBuilder,
-    ) -> Result<(), InvocationError> {
-        let peer = peer.into().resolve(self).await?;
-        let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
-        let media = poll.into_input_media();
-        let req = tl::functions::messages::SendMedia {
-            silent: false,
-            background: false,
-            clear_draft: false,
-            noforwards: false,
-            update_stickersets_order: false,
-            invert_media: false,
-            allow_paid_floodskip: false,
-            peer: input_peer,
-            reply_to: None,
-            media,
-            message: String::new(),
-            random_id: random_i64(),
-            reply_markup: None,
-            entities: None,
-            schedule_date: None,
-            schedule_repeat_period: None,
-            send_as: None,
-            quick_reply_shortcut: None,
-            effect: None,
-            allow_paid_stars: None,
-            suggested_post: None,
-        };
-        self.rpc_call_raw(&req).await?;
-        Ok(())
+        msg: &InputMessage,
+    ) -> Result<update::IncomingMessage, InvocationError> {
+        self.send_file(peer, poll.into_input_media(), msg).await
     }
 
-    /// Vote on a poll. `options` are the option byte identifiers from the
-    /// poll's own answer list, not their text or index - pass more than one
-    /// only if the poll allows multiple choice.
     pub async fn send_vote(
         &self,
         peer: impl Into<PeerRef>,

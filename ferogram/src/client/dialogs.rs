@@ -195,13 +195,17 @@ impl Client {
         Ok(())
     }
 
-    /// Clear unread mention markers.
-    pub async fn clear_mentions(&self, peer: impl Into<PeerRef>) -> Result<(), InvocationError> {
+    /// Clear unread mention markers. `topic_id` limits it to one forum topic.
+    pub async fn clear_mentions(
+        &self,
+        peer: impl Into<PeerRef>,
+        topic_id: Option<i32>,
+    ) -> Result<(), InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let req = tl::functions::messages::ReadMentions {
             peer: input_peer,
-            top_msg_id: None,
+            top_msg_id: topic_id,
         };
         self.drain_history(&req).await
     }

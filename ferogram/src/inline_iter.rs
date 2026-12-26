@@ -77,7 +77,9 @@ impl InlineResult {
 
     /// Send this inline result to `peer` - accepts a username, numeric
     /// user/chat ID, or an already-resolved `Peer`/`InputPeer`, same as
-    /// [`Client::send_message`].
+    /// [`Client::send_message`]. The send options (reply, topic, silent,
+    /// background, clear draft, schedule, send as, paid stars) come from `msg`,
+    /// its text, entities and media are ignored.
     ///
     /// `messages.sendInlineBotResult` replies with the same `Updates` union
     /// as `messages.sendMessage`, and the sent message is usually inside it
@@ -92,6 +94,7 @@ impl InlineResult {
     pub async fn send(
         &self,
         peer: impl Into<crate::PeerRef>,
+        msg: &crate::InputMessage,
     ) -> Result<Option<IncomingMessage>, InvocationError> {
         let peer = peer.into().resolve(&self.client).await?;
         let input_peer = self
@@ -101,20 +104,21 @@ impl InlineResult {
             .read()
             .await
             .peer_to_input(&peer)?;
+        let send_as = self.client.resolve_send_as(msg.send_as.clone()).await?;
         let req = tl::functions::messages::SendInlineBotResult {
-            silent: false,
-            background: false,
-            clear_draft: false,
+            silent: msg.silent,
+            background: msg.background,
+            clear_draft: msg.clear_draft,
             hide_via: false,
             peer: input_peer,
-            reply_to: None,
+            reply_to: msg.reply_header(),
             random_id: crate::random_i64_pub(),
             query_id: self.query_id,
             id: self.id().to_string(),
-            schedule_date: None,
-            send_as: None,
-            quick_reply_shortcut: None,
-            allow_paid_stars: None,
+            schedule_date: msg.schedule_date,
+            send_as,
+            quick_reply_shortcut: msg.quick_reply_shortcut(),
+            allow_paid_stars: msg.allow_paid_stars,
         };
         let body: Vec<u8> = self.client.rpc_call_raw(&req).await?;
         Ok(self.client.try_extract_updates_message(&body).await)

@@ -17,11 +17,11 @@ use ferogram_tl_types as tl;
 /// Fluent builder for polls sent via [`crate::Client::send_poll`].
 ///
 /// ```rust,no_run
-/// # use ferogram::{Client, poll::PollBuilder};
+/// # use ferogram::{Client, InputMessage, poll::PollBuilder};
 /// # async fn f(client: Client, peer: ferogram_tl_types::enums::Peer) -> Result<(), Box<dyn std::error::Error>> {
 /// client.send_poll(peer, PollBuilder::new("Best language?")
 ///     .answers(["Rust", "Go", "C++"])
-///     .public_voters(true)).await?;
+///     .public_voters(true), &InputMessage::default()).await?;
 /// # Ok(()) }
 /// ```
 #[derive(Debug, Clone)]

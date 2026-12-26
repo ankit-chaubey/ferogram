@@ -3160,24 +3160,27 @@ impl Client {
     /// Send multiple files as an album.
     ///
     /// Each [`AlbumItem`] carries its own media, caption, entities (formatting),
-    /// and optional `reply_to` message ID.
+    /// and optional `reply_to` message ID. The send options (reply, topic,
+    /// silent, schedule, send as, effect, noforwards, invert media) come from
+    /// `msg`, its text and entities are ignored. An item `reply_to` is used when
+    /// `msg` has none.
     ///
     /// ```rust,no_run
     /// # #[cfg(feature = "parsers")]
     /// # {
     /// use ferogram::media::AlbumItem;
-    /// # use ferogram::Client;
+    /// # use ferogram::{Client, InputMessage};
     /// # async fn example(client: Client, peer: ferogram::PeerRef, photo_media: ferogram::tl::enums::InputMedia, video_media: ferogram::tl::enums::InputMedia, photo_media2: ferogram::tl::enums::InputMedia) -> Result<(), ferogram::InvocationError> {
     ///
     /// let msgs = client.send_album(peer.clone(), vec![
     ///     AlbumItem::new(photo_media).caption_html("<b>First photo</b>"),
     ///     AlbumItem::new(video_media).caption("Second item").reply_to(Some(42)),
-    /// ]).await?;
+    /// ], &InputMessage::default()).await?;
     ///
     /// // Shorthand: legacy tuple API still works via From impl
     /// client.send_album(peer, vec![
     ///     (photo_media2, "caption".to_string()).into(),
-    /// ]).await?;
+    /// ], &InputMessage::default()).await?;
     /// # Ok(()) }
     /// # }
     /// ```
@@ -3185,25 +3188,17 @@ impl Client {
         &self,
         peer: impl Into<crate::PeerRef>,
         items: Vec<AlbumItem>,
+        msg: &crate::InputMessage,
     ) -> Result<Vec<crate::update::IncomingMessage>, InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
+        let send_as = self.resolve_send_as(msg.send_as.clone()).await?;
 
-        // Use reply_to from the first item that has one.
-        let reply_to = items.iter().find_map(|i| i.reply_to).map(|id| {
-            tl::enums::InputReplyTo::Message(tl::types::InputReplyToMessage {
-                reply_to_msg_id: id,
-                top_msg_id: None,
-                reply_to_peer_id: None,
-                quote_text: None,
-                quote_entities: None,
-                quote_rich: None,
-                quote_offset: None,
-                monoforum_peer_id: None,
-                poll_option: None,
-                todo_item_id: None,
-            })
-        });
+        let mut header = msg.clone();
+        header.reply_to = msg
+            .reply_to
+            .or_else(|| items.iter().find_map(|i| i.reply_to));
+        let reply_to = header.reply_header();
 
         // Same conversion send_message/send_file do: a bare MentionName entity has
         // no access_hash, so Telegram drops it silently. Resolve per item since
@@ -3227,21 +3222,21 @@ impl Client {
         }
 
         let req = tl::functions::messages::SendMultiMedia {
-            silent: false,
-            background: false,
-            clear_draft: false,
-            noforwards: false,
-            update_stickersets_order: false,
-            invert_media: false,
-            allow_paid_floodskip: false,
+            silent: msg.silent,
+            background: msg.background,
+            clear_draft: msg.clear_draft,
+            noforwards: msg.noforwards,
+            update_stickersets_order: msg.update_stickersets_order,
+            invert_media: msg.invert_media,
+            allow_paid_floodskip: msg.allow_paid_floodskip,
             peer: input_peer,
             reply_to,
             multi_media: multi,
-            schedule_date: None,
-            send_as: None,
-            quick_reply_shortcut: None,
-            effect: None,
-            allow_paid_stars: None,
+            schedule_date: msg.schedule_date,
+            send_as,
+            quick_reply_shortcut: msg.quick_reply_shortcut(),
+            effect: msg.effect,
+            allow_paid_stars: msg.allow_paid_stars,
         };
         let body: Vec<u8> = self.rpc_call_raw(&req).await?;
 

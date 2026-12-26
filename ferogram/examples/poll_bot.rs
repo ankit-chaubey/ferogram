@@ -30,7 +30,7 @@
 #![allow(clippy::const_is_empty)]
 
 use ferogram::poll::PollBuilder;
-use ferogram::{Client, update::Update};
+use ferogram::{Client, InputMessage, update::Update};
 
 const API_ID: i32 = 0; // fill in your api_id from https://my.telegram.org
 const API_HASH: &str = ""; // fill in your api_hash from https://my.telegram.org
@@ -77,6 +77,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                             peer,
                             PollBuilder::new("What is your favourite programming language?")
                                 .answers(["Rust", "Go", "Python", "C++"]),
+                            &InputMessage::default(),
                         )
                         .await
                         .ok();
@@ -91,6 +92,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 .quiz(true)
                                 .correct_index(1)
                                 .solution("Rust 1.0 was released on May 15, 2015."),
+                            &InputMessage::default(),
                         )
                         .await
                         .ok();
@@ -103,6 +105,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                             PollBuilder::new("Which of these are systems languages?")
                                 .answers(["Rust", "Go", "Python", "C", "JavaScript"])
                                 .multiple_choice(true),
+                            &InputMessage::default(),
                         )
                         .await
                         .ok();
@@ -115,6 +118,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                             PollBuilder::new("Quick: tabs or spaces?")
                                 .answers(["Tabs", "Spaces"])
                                 .close_period(60),
+                            &InputMessage::default(),
                         )
                         .await
                         .ok();

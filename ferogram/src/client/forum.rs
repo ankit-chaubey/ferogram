@@ -81,15 +81,22 @@ impl Client {
 
     /// Create a new topic in a forum group. `icon_color`/`icon_emoji_id` are
     /// both optional - leave them `None` for Telegram's default icon.
+    ///
+    /// `send_as` creates the topic as another identity. The returned ID is the
+    /// ID of the topic's first message, which is what `topic_id` and
+    /// `InputMessage::top_msg_id` expect. `None` means the topic was created but
+    /// the server reply carried no message.
     pub async fn create_forum_topic(
         &self,
         peer: impl Into<PeerRef>,
         title: impl Into<String>,
         icon_color: Option<i32>,
         icon_emoji_id: Option<i64>,
-    ) -> Result<(), InvocationError> {
+        send_as: Option<PeerRef>,
+    ) -> Result<Option<i32>, InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
+        let send_as = self.resolve_send_as(send_as).await?;
         let req = tl::functions::messages::CreateForumTopic {
             title_missing: false,
             peer: input_peer,
@@ -97,9 +104,13 @@ impl Client {
             icon_color,
             icon_emoji_id,
             random_id: random_i64(),
-            send_as: None,
+            send_as,
         };
-        self.rpc_write(&req).await
+        let body = self.rpc_call_raw(&req).await?;
+        Ok(self
+            .try_extract_updates_message(&body)
+            .await
+            .map(|m| m.id()))
     }
 
     /// Edit a topic's title, icon, or open/closed and hidden state. Pass

@@ -1068,9 +1068,11 @@ impl Client {
 
     /// Get the currently pinned message in a chat, or `None` if nothing's
     /// pinned. If a chat has multiple pins, this returns only the latest one.
+    /// `topic_id` limits the lookup to one forum topic.
     pub async fn get_pinned_message(
         &self,
         peer: impl Into<PeerRef>,
+        topic_id: Option<i32>,
     ) -> Result<Option<update::IncomingMessage>, InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
@@ -1080,7 +1082,7 @@ impl Client {
             from_id: None,
             saved_peer_id: None,
             saved_reaction: None,
-            top_msg_id: None,
+            top_msg_id: topic_id,
             filter: tl::enums::MessagesFilter::InputMessagesFilterPinned,
             min_date: 0,
             max_date: 0,
@@ -1206,16 +1208,18 @@ impl Client {
             .map(|m| update::IncomingMessage::from_raw(m).with_client(self.clone())))
     }
 
-    /// Unpin every pinned message in a chat at once.
+    /// Unpin every pinned message in a chat at once. `topic_id` limits it to
+    /// one forum topic.
     pub async fn unpin_all_messages(
         &self,
         peer: impl Into<PeerRef>,
+        topic_id: Option<i32>,
     ) -> Result<(), InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let req = tl::functions::messages::UnpinAllMessages {
             peer: input_peer,
-            top_msg_id: None,
+            top_msg_id: topic_id,
             saved_peer_id: None,
         };
         self.drain_history(&req).await
@@ -1352,9 +1356,9 @@ impl Client {
     /// The rolled value is in the returned message's media:
     ///
     /// ```rust,no_run
-    /// # use ferogram::{Client, tl};
+    /// # use ferogram::{Client, InputMessage, tl};
     /// # async fn example(client: Client) -> anyhow::Result<()> {
-    /// let msg = client.send_dice(123456789, "🎲").await?;
+    /// let msg = client.send_dice(123456789, "🎲", &InputMessage::default()).await?;
     /// if let Some(tl::enums::MessageMedia::Dice(d)) = msg.media() {
     ///     println!("rolled {}", d.value);
     /// }
@@ -1364,40 +1368,13 @@ impl Client {
         &self,
         peer: impl Into<PeerRef>,
         emoticon: impl Into<String>,
+        msg: &InputMessage,
     ) -> Result<update::IncomingMessage, InvocationError> {
-        use ferogram_tl_types as tl;
-        let peer = peer.into().resolve(self).await?;
-        let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
-        let media = tl::enums::InputMedia::Dice(tl::types::InputMediaDice {
-            emoticon: emoticon.into(),
-        });
-        let req = tl::functions::messages::SendMedia {
-            silent: false,
-            background: false,
-            clear_draft: false,
-            noforwards: false,
-            update_stickersets_order: false,
-            invert_media: false,
-            allow_paid_floodskip: false,
-            peer: input_peer,
-            reply_to: None,
-            media,
-            message: String::new(),
-            random_id: random_i64(),
-            reply_markup: None,
-            entities: None,
-            schedule_date: None,
-            schedule_repeat_period: None,
-            send_as: None,
-            quick_reply_shortcut: None,
-            effect: None,
-            allow_paid_stars: None,
-            suggested_post: None,
-        };
-        let body: Vec<u8> = self.rpc_call_raw(&req).await?;
-        Ok(self
-            .parse_send_response(&body, &InputMessage::text(""), &peer)
-            .await)
+        let media =
+            ferogram_tl_types::enums::InputMedia::Dice(ferogram_tl_types::types::InputMediaDice {
+                emoticon: emoticon.into(),
+            });
+        self.send_file(peer, media, msg).await
     }
 
     pub(crate) async fn get_messages_with_count(
@@ -1439,26 +1416,27 @@ impl Client {
         Ok((out, count))
     }
 
-    /// Save text as the draft for a chat, the way an unsent typed message
-    /// shows up when you reopen it.
+    /// Save a draft for a chat, the way an unsent typed message shows up when
+    /// you reopen it. The text, entities, reply or topic, media, effect, link
+    /// preview and invert media settings come from `msg`.
     pub async fn save_draft(
         &self,
         peer: impl Into<PeerRef>,
-        text: impl Into<String>,
+        msg: &InputMessage,
     ) -> Result<(), InvocationError> {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let req = tl::functions::messages::SaveDraft {
-            no_webpage: false,
-            invert_media: false,
-            reply_to: None,
+            no_webpage: msg.no_webpage,
+            invert_media: msg.invert_media,
+            reply_to: msg.reply_header(),
             peer: input_peer,
-            message: text.into(),
-            entities: None,
-            media: None,
-            effect: None,
-            suggested_post: None,
-            rich_message: None,
+            message: msg.text.clone(),
+            entities: self.resolve_outgoing_entities(msg.entities.clone()).await,
+            media: msg.media.clone(),
+            effect: msg.effect,
+            suggested_post: msg.suggested_post.clone(),
+            rich_message: msg.rich_message.clone(),
         };
         self.rpc_write(&req).await
     }
@@ -1610,14 +1588,16 @@ impl Client {
     }
 
     /// Generate a link preview for `text` without sending it anywhere -
-    /// handy for showing a preview before the user actually sends.
+    /// handy for showing a preview before the user actually sends. Pass
+    /// `entities` so that text links are previewed too, or an empty vector.
     pub async fn get_web_page_preview(
         &self,
         text: impl Into<String>,
+        entities: Vec<tl::enums::MessageEntity>,
     ) -> Result<tl::enums::MessageMedia, InvocationError> {
         let req = tl::functions::messages::GetWebPagePreview {
             message: text.into(),
-            entities: None,
+            entities: (!entities.is_empty()).then_some(entities),
         };
         let body = self.rpc_call_raw(&req).await?;
         let mut cur = Cursor::from_slice(&body);

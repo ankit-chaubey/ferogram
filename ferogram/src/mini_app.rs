@@ -38,6 +38,27 @@ pub enum MiniApp {
     Simple(String),
 }
 
+/// Extra settings for [`Client::open_mini_app`].
+///
+/// `bot` is the bot that owns the app. It defaults to the current account,
+/// which is only right when the client itself is that bot.
+#[derive(Clone, Default)]
+pub struct MiniAppOptions {
+    pub bot: Option<tl::enums::InputUser>,
+    pub compact: bool,
+    pub fullscreen: bool,
+    pub silent: bool,
+    pub from_bot_menu: bool,
+    pub write_allowed: bool,
+    pub start_param: Option<String>,
+    /// Theme as a JSON string, passed to the app as `theme_params`.
+    pub theme_params: Option<String>,
+    /// Platform name sent to the bot, `"android"` when unset.
+    pub platform: Option<String>,
+    pub reply_to: Option<i32>,
+    pub send_as: Option<crate::PeerRef>,
+}
+
 /// An active mini-app session returned by [`Client::open_mini_app`].
 ///
 /// Call [`prolong`](MiniAppSession::prolong) periodically to keep the session
@@ -49,6 +70,10 @@ pub struct MiniAppSession {
     pub query_id: Option<i64>,
     pub(crate) client: Client,
     pub(crate) input_peer: tl::enums::InputPeer,
+    pub(crate) bot: tl::enums::InputUser,
+    pub(crate) silent: bool,
+    pub(crate) reply_to: Option<tl::enums::InputReplyTo>,
+    pub(crate) send_as: Option<tl::enums::InputPeer>,
 }
 
 impl MiniAppSession {
@@ -64,6 +89,10 @@ impl MiniAppSession {
                 query_id: r.query_id,
                 client,
                 input_peer,
+                bot: tl::enums::InputUser::UserSelf,
+                silent: false,
+                reply_to: None,
+                send_as: None,
             }),
         }
     }
@@ -75,12 +104,12 @@ impl MiniAppSession {
     pub async fn prolong(&self) -> Result<(), InvocationError> {
         self.client
             .invoke(&tl::functions::messages::ProlongWebView {
-                silent: false,
+                silent: self.silent,
                 peer: self.input_peer.clone(),
-                bot: tl::enums::InputUser::UserSelf,
+                bot: self.bot.clone(),
                 query_id: self.query_id.unwrap_or(0),
-                reply_to: None,
-                send_as: None,
+                reply_to: self.reply_to.clone(),
+                send_as: self.send_as.clone(),
             })
             .await
             .map(|_: bool| ())

@@ -27,12 +27,13 @@ use ferogram_tl_types::{Cursor, Deserializable};
 impl Client {
     /// Open a Telegram Mini App (a web app) in `peer`'s context and get back
     /// a session you can use to interact with it. `app` picks whether you're
-    /// opening the bot's main app or a specific URL it registered.
+    /// opening the bot's main app or a specific URL it registered. `opts` sets
+    /// the bot, compact or fullscreen mode, theme, platform, reply and send as.
     pub async fn open_mini_app(
         &self,
         peer: impl Into<PeerRef>,
-
         app: MiniApp,
+        opts: MiniAppOptions,
     ) -> Result<MiniAppSession, InvocationError> {
         let peer_ref = peer.into().resolve(self).await?;
         let input_peer = self
@@ -41,42 +42,70 @@ impl Client {
             .read()
             .await
             .peer_to_input(&peer_ref)?;
+        let bot = opts.bot.clone().unwrap_or(tl::enums::InputUser::UserSelf);
+        let platform = opts.platform.clone().unwrap_or_else(|| "android".into());
+        let theme_params = opts
+            .theme_params
+            .clone()
+            .map(|data| tl::enums::DataJson::DataJson(tl::types::DataJson { data }));
+        let reply_to = opts.reply_to.map(|id| {
+            tl::enums::InputReplyTo::Message(tl::types::InputReplyToMessage {
+                reply_to_msg_id: id,
+                top_msg_id: None,
+                reply_to_peer_id: None,
+                quote_text: None,
+                quote_entities: None,
+                quote_rich: None,
+                quote_offset: None,
+                monoforum_peer_id: None,
+                poll_option: None,
+                todo_item_id: None,
+            })
+        });
+        let send_as = self.resolve_send_as(opts.send_as.clone()).await?;
+
+        let session = |res: tl::enums::WebViewResult| -> Result<MiniAppSession, InvocationError> {
+            let mut s = MiniAppSession::from_result(self.clone(), input_peer.clone(), res)?;
+            s.bot = bot.clone();
+            s.silent = opts.silent;
+            s.reply_to = reply_to.clone();
+            s.send_as = send_as.clone();
+            Ok(s)
+        };
 
         match app {
             MiniApp::Main => {
                 let res = self
                     .invoke(&tl::functions::messages::RequestMainWebView {
-                        compact: false,
-                        fullscreen: false,
+                        compact: opts.compact,
+                        fullscreen: opts.fullscreen,
                         peer: input_peer.clone(),
-                        bot: tl::enums::InputUser::UserSelf,
-                        start_param: None,
-                        theme_params: None,
-                        platform: "android".into(),
+                        bot: bot.clone(),
+                        start_param: opts.start_param.clone(),
+                        theme_params,
+                        platform,
                     })
-                    .await
-                    .map(|r: tl::enums::WebViewResult| r)?;
-                MiniAppSession::from_result(self.clone(), input_peer, res)
+                    .await?;
+                session(res)
             }
             MiniApp::Url(url) => {
                 let res = self
                     .invoke(&tl::functions::messages::RequestWebView {
-                        compact: false,
-                        fullscreen: false,
-                        from_bot_menu: false,
-                        silent: false,
+                        compact: opts.compact,
+                        fullscreen: opts.fullscreen,
+                        from_bot_menu: opts.from_bot_menu,
+                        silent: opts.silent,
                         peer: input_peer.clone(),
-                        bot: tl::enums::InputUser::UserSelf,
+                        bot: bot.clone(),
                         url: Some(url),
-                        start_param: None,
-                        theme_params: None,
-                        platform: "android".into(),
-                        reply_to: None,
-                        send_as: None,
+                        start_param: opts.start_param.clone(),
+                        theme_params,
+                        platform,
+                        reply_to: reply_to.clone(),
+                        send_as: send_as.clone(),
                     })
-                    .await
-                    .map(|r: tl::enums::WebViewResult| r)?;
-                MiniAppSession::from_result(self.clone(), input_peer, res)
+                    .await?;
+                session(res)
             }
             MiniApp::App {
                 bot: _,
@@ -85,41 +114,42 @@ impl Client {
             } => {
                 let res = self
                     .invoke(&tl::functions::messages::RequestAppWebView {
-                        compact: false,
-                        fullscreen: false,
-                        write_allowed: false,
+                        compact: opts.compact,
+                        fullscreen: opts.fullscreen,
+                        write_allowed: opts.write_allowed,
                         peer: input_peer.clone(),
                         app,
-                        start_param,
-                        theme_params: None,
-                        platform: "android".into(),
+                        start_param: start_param.or_else(|| opts.start_param.clone()),
+                        theme_params,
+                        platform,
                     })
-                    .await
-                    .map(|r: tl::enums::WebViewResult| r)?;
-                MiniAppSession::from_result(self.clone(), input_peer, res)
+                    .await?;
+                session(res)
             }
             MiniApp::Simple(url) => {
                 let res = self
                     .invoke(&tl::functions::messages::RequestSimpleWebView {
-                        compact: false,
-                        fullscreen: false,
+                        compact: opts.compact,
+                        fullscreen: opts.fullscreen,
                         from_switch_webview: false,
                         from_side_menu: false,
-                        bot: tl::enums::InputUser::UserSelf,
+                        bot: bot.clone(),
                         url: Some(url),
-                        start_param: None,
-                        theme_params: None,
-                        platform: "android".into(),
+                        start_param: opts.start_param.clone(),
+                        theme_params,
+                        platform,
                     })
-                    .await
-                    .map(|r: tl::enums::WebViewResult| r)?;
+                    .await?;
+                let tl::enums::WebViewResult::Url(r) = res;
                 Ok(MiniAppSession {
-                    url: match res {
-                        tl::enums::WebViewResult::Url(r) => r.url,
-                    },
+                    url: r.url,
                     query_id: None,
                     client: self.clone(),
                     input_peer,
+                    bot,
+                    silent: opts.silent,
+                    reply_to,
+                    send_as,
                 })
             }
         }
