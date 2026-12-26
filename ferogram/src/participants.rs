@@ -257,18 +257,15 @@ impl Client {
         revoke_history: bool,
     ) -> Result<(), InvocationError> {
         let peer = peer.into().resolve(self).await?;
-        let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
+        let (input_peer, access_hash) = {
+            let cache = self.inner.peer_cache.read().await;
+            (
+                cache.peer_to_input(&peer)?,
+                cache.users.get(&user_id).copied().unwrap_or(0),
+            )
+        };
         match &input_peer {
             tl::enums::InputPeer::Chat(c) => {
-                let access_hash = self
-                    .inner
-                    .peer_cache
-                    .read()
-                    .await
-                    .users
-                    .get(&user_id)
-                    .copied()
-                    .unwrap_or(0);
                 let req = tl::functions::messages::DeleteChatUser {
                     revoke_history,
                     chat_id: c.chat_id,
@@ -279,11 +276,23 @@ impl Client {
                 };
                 self.rpc_call_raw(&req).await?;
             }
-            tl::enums::InputPeer::Channel(_) => {
-                // Standard Telegram kick: ban, then immediately unban.
+            tl::enums::InputPeer::Channel(c) => {
                 self.restrict(peer.clone(), user_id, |_| BannedRightsBuilder::full_ban())
                     .await?;
                 self.restrict(peer, user_id, |b| b).await?;
+                if revoke_history {
+                    self.drain_history(&tl::functions::channels::DeleteParticipantHistory {
+                        channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
+                            channel_id: c.channel_id,
+                            access_hash: c.access_hash,
+                        }),
+                        participant: tl::enums::InputPeer::User(tl::types::InputPeerUser {
+                            user_id,
+                            access_hash,
+                        }),
+                    })
+                    .await?;
+                }
             }
             _ => {
                 return Err(InvocationError::Deserialize(
