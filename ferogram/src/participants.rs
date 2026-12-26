@@ -99,8 +99,13 @@ impl Client {
                     .get(&c.channel_id)
                     .map(|&(hash, _)| hash)
                     .unwrap_or(0);
-                self.get_channel_participants(c.channel_id, access_hash, limit)
-                    .await
+                self.get_channel_participants(
+                    c.channel_id,
+                    access_hash,
+                    tl::enums::ChannelParticipantsFilter::ChannelParticipantsRecent,
+                    limit,
+                )
+                .await
             }
             tl::enums::Peer::Chat(c) => self.get_chat_participants(c.chat_id).await,
             _ => Err(InvocationError::Deserialize(
@@ -113,16 +118,42 @@ impl Client {
         &self,
         channel_id: i64,
         access_hash: i64,
+        filter: tl::enums::ChannelParticipantsFilter,
         limit: i32,
     ) -> Result<Vec<Participant>, InvocationError> {
-        let limit = if limit <= 0 { 200 } else { limit };
+        const PAGE: i32 = 200;
+        let limit = if limit <= 0 { PAGE } else { limit };
+        let mut result = Vec::new();
+        let mut offset = 0;
+        while (result.len() as i32) < limit {
+            let want = (limit - result.len() as i32).min(PAGE);
+            let (page, raw_len) = self
+                .channel_participants_page(channel_id, access_hash, filter.clone(), offset, want)
+                .await?;
+            if raw_len == 0 {
+                break;
+            }
+            offset += raw_len as i32;
+            result.extend(page);
+        }
+        Ok(result)
+    }
+
+    async fn channel_participants_page(
+        &self,
+        channel_id: i64,
+        access_hash: i64,
+        filter: tl::enums::ChannelParticipantsFilter,
+        offset: i32,
+        limit: i32,
+    ) -> Result<(Vec<Participant>, usize), InvocationError> {
         let req = tl::functions::channels::GetParticipants {
             channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
                 channel_id,
                 access_hash,
             }),
-            filter: tl::enums::ChannelParticipantsFilter::ChannelParticipantsRecent,
-            offset: 0,
+            filter,
+            offset,
             limit,
             hash: 0,
         };
@@ -130,10 +161,9 @@ impl Client {
         let mut cur = Cursor::from_slice(&body);
         let raw = match tl::enums::channels::ChannelParticipants::deserialize(&mut cur)? {
             tl::enums::channels::ChannelParticipants::ChannelParticipants(p) => p,
-            tl::enums::channels::ChannelParticipants::NotModified => return Ok(vec![]),
+            tl::enums::channels::ChannelParticipants::NotModified => return Ok((vec![], 0)),
         };
 
-        // Build user map
         let user_map: std::collections::HashMap<i64, tl::types::User> = raw
             .users
             .into_iter()
@@ -143,16 +173,17 @@ impl Client {
             })
             .collect();
 
-        // Cache them
         {
+            let mut cache = self.inner.peer_cache.write().await;
             for u in user_map.values() {
                 if let Some(h) = u.access_hash {
-                    self.inner.peer_cache.write().await.users.insert(u.id, h);
+                    cache.users.insert(u.id, h);
                 }
             }
         }
 
-        let mut result = Vec::new();
+        let raw_len = raw.participants.len();
+        let mut result = Vec::with_capacity(raw_len);
         for p in raw.participants {
             let (user_id, status) = match &p {
                 tl::enums::ChannelParticipant::ChannelParticipant(x) => {
@@ -176,7 +207,7 @@ impl Client {
                 result.push(Participant { user, status });
             }
         }
-        Ok(result)
+        Ok((result, raw_len))
     }
 
     async fn get_chat_participants(
@@ -1171,76 +1202,8 @@ impl Client {
                     .unwrap_or(0);
                 let filter = filter
                     .unwrap_or(tl::enums::ChannelParticipantsFilter::ChannelParticipantsRecent);
-                let limit = if limit <= 0 { 200 } else { limit };
-                let req = tl::functions::channels::GetParticipants {
-                    channel: tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
-                        channel_id: c.channel_id,
-                        access_hash,
-                    }),
-                    filter,
-                    offset: 0,
-                    limit,
-                    hash: 0,
-                };
-                let body: Vec<u8> = self.rpc_call_raw(&req).await?;
-                let mut cur = Cursor::from_slice(&body);
-                let raw = match tl::enums::channels::ChannelParticipants::deserialize(&mut cur)? {
-                    tl::enums::channels::ChannelParticipants::ChannelParticipants(p) => p,
-                    tl::enums::channels::ChannelParticipants::NotModified => return Ok(vec![]),
-                };
-                let user_map: std::collections::HashMap<i64, tl::types::User> = raw
-                    .users
-                    .into_iter()
-                    .filter_map(|u| match u {
-                        tl::enums::User::User(u) => Some((u.id, u)),
-                        _ => None,
-                    })
-                    .collect();
-                {
-                    for u in user_map.values() {
-                        if let Some(h) = u.access_hash {
-                            self.inner.peer_cache.write().await.users.insert(u.id, h);
-                        }
-                    }
-                }
-                Ok(raw
-                    .participants
-                    .into_iter()
-                    .filter_map(|p| {
-                        let (uid, status) = match &p {
-                            tl::enums::ChannelParticipant::ChannelParticipant(x) => {
-                                (x.user_id, ParticipantStatus::Member)
-                            }
-                            tl::enums::ChannelParticipant::ParticipantSelf(x) => {
-                                (x.user_id, ParticipantStatus::Member)
-                            }
-                            tl::enums::ChannelParticipant::Creator(x) => {
-                                (x.user_id, ParticipantStatus::Creator)
-                            }
-                            tl::enums::ChannelParticipant::Admin(x) => {
-                                (x.user_id, ParticipantStatus::Admin)
-                            }
-                            tl::enums::ChannelParticipant::Banned(x) => {
-                                if let tl::enums::Peer::User(u) = &x.peer {
-                                    (u.user_id, ParticipantStatus::Banned)
-                                } else {
-                                    return None;
-                                }
-                            }
-                            tl::enums::ChannelParticipant::Left(x) => {
-                                if let tl::enums::Peer::User(u) = &x.peer {
-                                    (u.user_id, ParticipantStatus::Left)
-                                } else {
-                                    return None;
-                                }
-                            }
-                        };
-                        user_map.get(&uid).map(|u| Participant {
-                            user: u.clone(),
-                            status,
-                        })
-                    })
-                    .collect())
+                self.get_channel_participants(c.channel_id, access_hash, filter, limit)
+                    .await
             }
             tl::enums::Peer::Chat(c) => self.get_chat_participants(c.chat_id).await,
             _ => Err(InvocationError::Deserialize(
