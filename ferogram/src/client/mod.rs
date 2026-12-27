@@ -102,6 +102,7 @@ pub struct Config {
     /// instead of the Telegram DC address.  The `transport` field is overridden
     /// by `mtproxy.transport` automatically.
     pub mtproxy: Option<crate::proxy::MtProxyConfig>,
+    pub(crate) invalid_proxy: Option<String>,
     /// Allow IPv6 DC addresses when populating the DC table (default: false).
     pub allow_ipv6: bool,
     /// Which MTProto transport framing to use (default: Abridged).
@@ -194,7 +195,8 @@ impl Config {
 
     /// Set an MTProxy from a `https://t.me/proxy?...` or `tg://proxy?...` link.
     ///
-    /// Empty string is a no-op; proxy stays unset. Invalid link panics.
+    /// Empty string is a no-op; proxy stays unset. An invalid link is kept and
+    /// makes [`Client::connect`] return an error.
     /// Transport is selected from the secret prefix:
     /// plain hex = Obfuscated, `dd` prefix = PaddedIntermediate, `ee` prefix = FakeTLS.
     ///
@@ -213,10 +215,14 @@ impl Config {
         if url.is_empty() {
             return self;
         }
-        let cfg = crate::proxy::parse_proxy_link(url)
-            .unwrap_or_else(|| panic!("invalid MTProxy link: {url:?}"));
-        self.transport = cfg.transport.clone();
-        self.mtproxy = Some(cfg);
+        match crate::proxy::parse_proxy_link(url) {
+            Some(cfg) => {
+                self.transport = cfg.transport.clone();
+                self.mtproxy = Some(cfg);
+                self.invalid_proxy = None;
+            }
+            None => self.invalid_proxy = Some(url.to_owned()),
+        }
         self
     }
 
@@ -294,6 +300,7 @@ impl Default for Config {
             retry_policy: Arc::new(AutoSleep::default()),
             socks5: None,
             mtproxy: None,
+            invalid_proxy: None,
             allow_ipv6: false,
             transport: TransportKind::Full,
             session_backend: Arc::new(crate::session_backend::BinaryFileBackend::new(
@@ -665,6 +672,11 @@ impl Client {
             return Err(InvocationError::Deserialize(
                 "api_id must be non-zero".into(),
             ));
+        }
+        if let Some(link) = &config.invalid_proxy {
+            return Err(InvocationError::Deserialize(format!(
+                "invalid MTProxy link: {link:?}"
+            )));
         }
         if config.api_hash.is_empty() {
             return Err(InvocationError::Deserialize(

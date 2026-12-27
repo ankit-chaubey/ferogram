@@ -35,6 +35,7 @@ pub struct ClientBuilder {
     restart_policy: Arc<dyn ConnectionRestartPolicy>,
     socks5: Option<Socks5Config>,
     mtproxy: Option<crate::proxy::MtProxyConfig>,
+    invalid_proxy: Option<String>,
     allow_ipv6: bool,
     transport: TransportKind,
     session_backend: Arc<dyn SessionBackend>,
@@ -66,6 +67,7 @@ impl Default for ClientBuilder {
             restart_policy: Arc::new(NeverRestart),
             socks5: None,
             mtproxy: None,
+            invalid_proxy: None,
             allow_ipv6: false,
             transport: TransportKind::Full,
             session_backend: Arc::new(BinaryFileBackend::new("ferogram.session")),
@@ -323,16 +325,21 @@ impl ClientBuilder {
 
     /// Set an MTProxy from a `https://t.me/proxy?...` or `tg://proxy?...` link.
     ///
-    /// Empty string is a no-op; proxy stays unset.
+    /// Empty string is a no-op; proxy stays unset. An invalid link is kept and
+    /// makes the connection attempt return an error.
     /// Transport is selected from the secret prefix automatically.
     pub fn proxy_link(mut self, url: &str) -> Self {
         if url.is_empty() {
             return self;
         }
-        let cfg = crate::proxy::parse_proxy_link(url)
-            .unwrap_or_else(|| panic!("invalid MTProxy link: {url:?}"));
-        self.transport = cfg.transport.clone();
-        self.mtproxy = Some(cfg);
+        match crate::proxy::parse_proxy_link(url) {
+            Some(cfg) => {
+                self.transport = cfg.transport.clone();
+                self.mtproxy = Some(cfg);
+                self.invalid_proxy = None;
+            }
+            None => self.invalid_proxy = Some(url.to_owned()),
+        }
         self
     }
 
@@ -729,6 +736,7 @@ impl ClientBuilder {
             restart_policy: self.restart_policy,
             socks5: self.socks5,
             mtproxy: self.mtproxy,
+            invalid_proxy: self.invalid_proxy,
             allow_ipv6: self.allow_ipv6,
             transport,
             session_backend: self.session_backend,

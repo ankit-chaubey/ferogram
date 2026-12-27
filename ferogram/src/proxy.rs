@@ -36,7 +36,10 @@ pub fn parse_proxy_link(url: &str) -> Option<MtProxyConfig> {
         (secret, port, server)
     };
     let port: u16 = port_str.parse().ok()?;
-    let secret_bytes = if query.len() >= 32 && query.chars().all(|c| c.is_ascii_hexdigit()) {
+    let secret_bytes = if query.len() >= 32
+        && query.len() % 2 == 0
+        && query.chars().all(|c| c.is_ascii_hexdigit())
+    {
         (0..query.len())
             .step_by(2)
             .filter_map(|i| u8::from_str_radix(&query[i..i + 2], 16).ok())
@@ -91,4 +94,58 @@ pub fn parse_proxy_link(url: &str) -> Option<MtProxyConfig> {
         secret: secret_bytes,
         transport,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Client, Config, InvocationError};
+
+    const SECRET: &str = "00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn odd_length_hex_secret_is_rejected_without_panic() {
+        let url = format!("tg://proxy?server=h&port=443&secret={}", "a".repeat(33));
+        assert!(parse_proxy_link(&url).is_none());
+    }
+
+    #[test]
+    fn valid_link_sets_the_proxy() {
+        let url = format!("tg://proxy?server=1.2.3.4&port=443&secret={SECRET}");
+        let cfg = Config::default().proxy_link(&url);
+        assert!(cfg.mtproxy.is_some());
+        assert!(cfg.invalid_proxy.is_none());
+    }
+
+    #[test]
+    fn invalid_link_is_kept_instead_of_panicking() {
+        let cfg = Config::default().proxy_link("https://t.me/proxy?server=only");
+        assert!(cfg.mtproxy.is_none());
+        assert!(cfg.invalid_proxy.is_some());
+    }
+
+    #[test]
+    fn builder_keeps_an_invalid_link_for_connect() {
+        let cfg = Client::builder()
+            .api_id(1)
+            .api_hash("hash")
+            .proxy_link("bad")
+            .build()
+            .unwrap();
+        assert!(cfg.invalid_proxy.is_some());
+    }
+
+    #[tokio::test]
+    async fn connect_reports_an_invalid_link() {
+        let cfg = Config {
+            api_id: 1,
+            api_hash: "hash".into(),
+            ..Config::default().proxy_link("not a link")
+        };
+        match Client::connect(cfg).await {
+            Err(InvocationError::Deserialize(msg)) => assert!(msg.contains("invalid MTProxy link")),
+            Err(other) => panic!("unexpected error: {other}"),
+            Ok(_) => panic!("connect succeeded"),
+        }
+    }
 }
