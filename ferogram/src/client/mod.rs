@@ -2628,7 +2628,12 @@ impl Client {
                     }
                     // Convert and emit each approved update.
                     let peer_map = crate::peer_cache::build_peer_map(&parsed.chats);
-                    for raw in raw_updates {
+                    let self_id = self
+                        .inner
+                        .self_user_id
+                        .load(std::sync::atomic::Ordering::Relaxed);
+                    for mut raw in raw_updates {
+                        crate::own_sender::set_own_sender(&mut raw, self_id);
                         let highs = update::from_single_update_with_peers(raw, peer_map.clone());
                         for u in highs {
                             let u = attach_client_to_update(u, self);

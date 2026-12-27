@@ -284,6 +284,7 @@ pub mod file_info;
 #[cfg(feature = "fsm")]
 pub mod fsm;
 pub mod middleware;
+mod own_sender;
 #[cfg(feature = "experimental")]
 pub mod resume;
 pub mod transfer;
