@@ -129,6 +129,15 @@ impl<T: E2eTransport> E2eClient<T> {
             tl::enums::messages::DhConfig::DhConfig(c) => {
                 let g = c.g as u32;
                 let p = c.p.clone();
+                let checked = p.clone();
+                let valid = tokio::task::spawn_blocking(move || {
+                    ferogram_crypto::dh_params::check_p_and_g(&checked, c.g)
+                })
+                .await
+                .unwrap_or(false);
+                if !valid {
+                    return Err(E2eError::DhValidationFailed);
+                }
                 *cache = Some(DhCacheEntry {
                     g,
                     p: p.clone(),

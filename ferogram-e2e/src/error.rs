@@ -19,8 +19,9 @@ use thiserror::Error;
 /// Errors returned by `ferogram-e2e`.
 #[derive(Debug, Error)]
 pub enum E2eError {
-    /// A DH value (`g_a`, `g_b`) failed the range checks against the prime.
-    #[error("DH value outside valid range")]
+    /// A DH value (`g_a`, `g_b`) failed the range checks against the prime, or
+    /// the prime and generator from the server are not a safe pair.
+    #[error("DH parameters or value failed validation")]
     DhValidationFailed,
 
     /// The shared secret computed by the DH exchange is not usable.

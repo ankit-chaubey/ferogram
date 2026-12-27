@@ -60,6 +60,8 @@ fn xor32(a: &[u8; 32], b: &[u8; 32]) -> [u8; 32] {
 /// Error returned when SRP parameter validation fails.
 #[derive(Debug)]
 pub enum SrpError {
+    /// The prime `p` or generator `g` is not a safe 2048-bit prime pair.
+    InvalidParams,
     /// Server's g_b outside (1, p-1). RFC 5054 s2.6: exposes verifier offline.
     GbOutOfRange,
     /// Client's ephemeral g_a is outside (1, p-1). Degenerate exponentiation.
@@ -69,6 +71,7 @@ pub enum SrpError {
 impl std::fmt::Display for SrpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            SrpError::InvalidParams => write!(f, "SRP: p or g failed validation"),
             SrpError::GbOutOfRange => write!(f, "SRP: server g_b out of safe range"),
             SrpError::GaOutOfRange => write!(f, "SRP: client g_a out of safe range"),
         }
@@ -90,6 +93,9 @@ pub fn calculate_2fa(
     a: &[u8],
     password: impl AsRef<[u8]>,
 ) -> Result<([u8; 32], [u8; 256]), SrpError> {
+    if !crate::dh_params::check_p_and_g(p, g) {
+        return Err(SrpError::InvalidParams);
+    }
     let big_p = BigInt::from_bytes_be(Sign::Plus, p);
     let g_b = pad256(g_b);
     let a = pad256(a);
@@ -153,4 +159,47 @@ pub fn calculate_2fa(
     ]);
 
     Ok((m1, g_a))
+}
+
+#[cfg(test)]
+mod params_tests {
+    use super::*;
+    use crate::dh_params::KNOWN_P;
+
+    fn proof(p: &[u8], g: i32, g_b: &[u8]) -> Result<([u8; 32], [u8; 256]), SrpError> {
+        calculate_2fa(b"salt1", b"salt2", p, g, g_b, &[7u8; 256], b"password")
+    }
+
+    #[test]
+    fn small_prime_is_rejected() {
+        let mut p = [0u8; 256];
+        p[255] = 47;
+        assert!(matches!(proof(&p, 3, &[5]), Err(SrpError::InvalidParams)));
+    }
+
+    #[test]
+    fn unsupported_generator_is_rejected() {
+        assert!(matches!(
+            proof(&KNOWN_P, 2, &[5; 256]),
+            Err(SrpError::InvalidParams)
+        ));
+    }
+
+    #[test]
+    fn valid_parameters_give_a_proof() {
+        let mut g_b = [0x11u8; 256];
+        g_b[0] = 0x01;
+        let (m1, g_a) = proof(&KNOWN_P, 3, &g_b).unwrap();
+        assert_eq!(m1.len(), 32);
+        assert_ne!(g_a, [0u8; 256]);
+        assert_eq!(proof(&KNOWN_P, 3, &g_b).unwrap().0, m1);
+    }
+
+    #[test]
+    fn out_of_range_g_b_is_still_rejected() {
+        assert!(matches!(
+            proof(&KNOWN_P, 3, &[1]),
+            Err(SrpError::GbOutOfRange)
+        ));
+    }
 }

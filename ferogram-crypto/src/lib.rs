@@ -79,6 +79,7 @@ pub mod aes;
 mod auth_key;
 mod deque_buffer;
 pub mod dh;
+pub mod dh_params;
 mod factorize;
 mod obfuscated;
 pub mod rsa;

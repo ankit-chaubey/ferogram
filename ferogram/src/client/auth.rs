@@ -339,9 +339,14 @@ impl Client {
             .srp_id
             .ok_or_else(|| InvocationError::Deserialize("no srp_id".into()))?;
 
-        let (m1, g_a) =
-            two_factor_auth::calculate_2fa(salt1, salt2, p, g, &g_b, &a, password.as_ref())
-                .map_err(|e| InvocationError::Deserialize(e.to_string()))?;
+        let (salt1, salt2, p) = (salt1.to_vec(), salt2.to_vec(), p.to_vec());
+        let password = password.as_ref().to_vec();
+        let (m1, g_a) = tokio::task::spawn_blocking(move || {
+            two_factor_auth::calculate_2fa(&salt1, &salt2, &p, g, &g_b, &a, password)
+        })
+        .await
+        .map_err(|e| InvocationError::Deserialize(e.to_string()))?
+        .map_err(|e| InvocationError::Deserialize(e.to_string()))?;
         let req = tl::functions::auth::CheckPassword {
             password: tl::enums::InputCheckPasswordSrp::InputCheckPasswordSrp(
                 tl::types::InputCheckPasswordSrp {
