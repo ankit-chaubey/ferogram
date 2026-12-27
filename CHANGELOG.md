@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `send_dice`, `send_poll`, `send_album`, `InlineResult::send` and `save_draft` take an `&InputMessage` and use its reply, topic, silent, background, schedule, send as, effect, reply markup and the other send options. They used to send all of these as off or `None`. `save_draft` takes the text, entities, media and reply from it too. `send_poll` returns the sent message.
+- `get_pinned_message`, `unpin_all_messages`, `clear_mentions` and `read_reactions` take `topic_id: Option<i32>` to act on one forum topic.
+- `get_web_page_preview` takes message entities.
+- `create_forum_topic` takes a send-as peer and returns the topic ID.
+- `open_mini_app` takes `MiniAppOptions` (bot, compact and fullscreen mode, theme, platform, reply, send as). The bot was always the current account before. `MiniAppSession::prolong` uses the bot, reply and send as the session was opened with.
+
+### Fixed
+
+- `updateChannelTooLong` no longer replaces the stored pts of a channel that is already tracked, which skipped the missed messages.
+- Sent-message confirmations, `updateShortSentMessage` and channel delete results wake the difference task, so a gap found there is no longer left until the next deadline.
+- A failed `getDifference` is retried with backoff before the pending difference is dropped.
+- SQLite and libSQL session saves roll back when a statement fails. Before, one failure left the transaction open and every later save failed.
+- `generate_html` and `generate_markdown_v2` close a tag before opening the next one at the same offset and nest entities that share a span. The `pre` language and Markdown link URLs are escaped. `parse_html` keeps text after a `<` that does not start a tag.
+- `clear_mentions`, `read_reactions` and `unpin_all_messages` repeat until the server reports no more history.
+- `get_media_group` returns the whole album outside channels, checks 20 IDs on each side, keeps only messages of the same chat and sorts them.
+- Secret chats drop replayed messages and messages with a wrong sequence number parity, follow the peer's sequence number, and accept the messages they asked to be resent.
+- `send_album` uploads uploaded and external media with `messages.uploadMedia` before `messages.sendMultiMedia`.
+- `kick` deletes the member's history in channels when `revoke_history` is set.
+- `get_participants` and `get_participants_filtered` page through channel members, so a limit above 200 works.
+- Resumable downloads key the checkpoint on the file ID and thumbnail size instead of the `Debug` text of the location, which contains the rotating `file_reference`. Resumable uploads key it on the whole file instead of its first 64 KB. Checkpoints are checked against the current size, and a finished document download with the wrong size is an error.
+- `Config::proxy_link` and `ClientBuilder::proxy_link` no longer panic on an invalid link. `Client::connect` returns the error. A 33 character hex secret no longer panics in `parse_proxy_link`.
+- Outgoing messages delivered as `updateShortMessage` name the logged-in account as sender instead of the recipient.
+- 2FA and secret chats check that `p` is a safe 2048-bit prime and `g` a quadratic residue, as the Telegram security guidelines require. The 2FA key stretching runs off the async thread.
+
 ---
 
 ## [0.6.9] - 2026-12-16
