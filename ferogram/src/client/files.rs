@@ -221,7 +221,8 @@ impl Client {
             .map_err(InvocationError::Io)?;
 
         // Restore already-downloaded bytes and determine resume offset.
-        let resume_offset: i64 = if let Some(_cp) = store.load_download(&key).await {
+        let checkpoint = store.load_download(&key).await;
+        let resume_offset: i64 = if checkpoint.is_some_and(|cp| cp.total == total) {
             let partial_path = store.partial_path(&key);
             match tokio::fs::read(&partial_path).await {
                 Ok(bytes) if !bytes.is_empty() => {
@@ -248,6 +249,7 @@ impl Client {
                 }
             }
         } else {
+            store.delete_download(&key).await;
             dest.clear();
             0
         };
@@ -288,6 +290,19 @@ impl Client {
                 dest.extend_from_slice(&tail[skip.min(tail.len())..]);
 
                 let n = dest.len() as u64;
+                let exact = matches!(
+                    loc,
+                    tl::enums::InputFileLocation::InputDocumentFileLocation(_)
+                );
+                if total > 0 && n != total && exact {
+                    store.delete_download(&key).await;
+                    let _ = tokio::fs::remove_file(store.partial_path(&key)).await;
+                    dest.clear();
+                    return Err(InvocationError::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        format!("download size mismatch: got {n} of {total} bytes"),
+                    )));
+                }
                 if total > 0 && n != total {
                     tracing::warn!(
                         target: "ferogram::transfer",
@@ -418,6 +433,7 @@ impl Client {
         let (file_id, start_part, cp_mime) = if let Some(cp) = &existing {
             let age = now_ms().saturating_sub(cp.started_ms);
             if age < UPLOAD_SESSION_TTL_MS
+                && cp.total == total as u64
                 && cp.total_parts == total_parts
                 && cp.part_size == part_size
             {

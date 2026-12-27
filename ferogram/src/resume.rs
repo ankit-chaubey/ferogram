@@ -159,17 +159,24 @@ impl CheckpointStore {
 
 /// Build a stable download key from dc_id and the serialized location.
 pub fn download_key(dc_id: i32, location: &tl::enums::InputFileLocation) -> String {
-    let hash = ferogram_crypto::sha256!(&dc_id.to_le_bytes(), format!("{location:?}").as_bytes());
+    let identity = match location {
+        tl::enums::InputFileLocation::InputDocumentFileLocation(l) => {
+            format!("doc:{}:{}", l.id, l.thumb_size)
+        }
+        tl::enums::InputFileLocation::InputPhotoFileLocation(l) => {
+            format!("photo:{}:{}", l.id, l.thumb_size)
+        }
+        other => format!("{other:?}"),
+    };
+    let hash = ferogram_crypto::sha256!(&dc_id.to_le_bytes(), identity.as_bytes());
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Build a stable upload key from the first 64 KB of data + file name.
 pub fn upload_key(data: &[u8], name: &str) -> String {
-    let hash = ferogram_crypto::sha256!(&data[..data.len().min(65536)], name.as_bytes());
+    let hash = ferogram_crypto::sha256!(&(name.len() as u64).to_le_bytes(), name.as_bytes(), data);
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Compute SHA-256 of a byte slice. Returns hex string.
 pub fn sha256_hex(data: &[u8]) -> String {
     ferogram_crypto::sha256!(data)
         .iter()
@@ -187,3 +194,48 @@ pub fn now_ms() -> u64 {
 
 /// Telegram upload sessions are valid for roughly 1 hour.
 pub const UPLOAD_SESSION_TTL_MS: u64 = 55 * 60 * 1000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn document(
+        id: i64,
+        file_reference: Vec<u8>,
+        thumb_size: &str,
+    ) -> tl::enums::InputFileLocation {
+        tl::enums::InputFileLocation::InputDocumentFileLocation(
+            tl::types::InputDocumentFileLocation {
+                id,
+                access_hash: 9,
+                file_reference,
+                thumb_size: thumb_size.into(),
+            },
+        )
+    }
+
+    #[test]
+    fn download_key_ignores_the_file_reference() {
+        let a = download_key(2, &document(5, vec![1, 2, 3], ""));
+        let b = download_key(2, &document(5, vec![9, 9], ""));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn download_key_separates_files_sizes_and_dcs() {
+        let base = download_key(2, &document(5, vec![], ""));
+        assert_ne!(base, download_key(2, &document(6, vec![], "")));
+        assert_ne!(base, download_key(2, &document(5, vec![], "m")));
+        assert_ne!(base, download_key(4, &document(5, vec![], "")));
+    }
+
+    #[test]
+    fn upload_key_covers_the_whole_file() {
+        let mut data = vec![7u8; 200_000];
+        let before = upload_key(&data, "a.bin");
+        assert_eq!(before, upload_key(&data, "a.bin"));
+        data[150_000] ^= 1;
+        assert_ne!(before, upload_key(&data, "a.bin"));
+        assert_ne!(before, upload_key(&vec![7u8; 200_000], "b.bin"));
+    }
+}
