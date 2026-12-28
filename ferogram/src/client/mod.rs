@@ -102,7 +102,8 @@ pub struct Config {
     /// instead of the Telegram DC address.  The `transport` field is overridden
     /// by `mtproxy.transport` automatically.
     pub mtproxy: Option<crate::proxy::MtProxyConfig>,
-    pub(crate) invalid_proxy: Option<String>,
+    #[doc(hidden)]
+    pub invalid_proxy: Option<String>,
     /// Allow IPv6 DC addresses when populating the DC table (default: false).
     pub allow_ipv6: bool,
     /// Which MTProto transport framing to use (default: Abridged).

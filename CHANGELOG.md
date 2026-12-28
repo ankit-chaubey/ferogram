@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `Config` has a new hidden field, `invalid_proxy`. Struct literals that list every field without `..` must add it.
 - `send_dice`, `send_poll`, `send_album`, `InlineResult::send` and `save_draft` take an `&InputMessage` and use its reply, topic, silent, background, schedule, send as, effect, reply markup and the other send options. They used to send all of these as off or `None`. `save_draft` takes the text, entities, media and reply from it too. `send_poll` returns the sent message.
 - `get_pinned_message`, `unpin_all_messages`, `clear_mentions` and `read_reactions` take `topic_id: Option<i32>` to act on one forum topic.
 - `get_web_page_preview` takes message entities.
