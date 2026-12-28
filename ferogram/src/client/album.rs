@@ -14,6 +14,25 @@ fn input_document(d: &Document) -> Option<tl::enums::InputDocument> {
     ))
 }
 
+fn cover_of(original: &InputMedia) -> Option<tl::enums::InputPhoto> {
+    match original {
+        InputMedia::UploadedDocument(m) => m.video_cover.clone(),
+        InputMedia::DocumentExternal(m) => m.video_cover.clone(),
+        _ => None,
+    }
+}
+
+fn input_photo(p: Photo) -> Option<tl::enums::InputPhoto> {
+    let Photo::Photo(p) = p else {
+        return None;
+    };
+    Some(tl::enums::InputPhoto::InputPhoto(tl::types::InputPhoto {
+        id: p.id,
+        access_hash: p.access_hash,
+        file_reference: p.file_reference,
+    }))
+}
+
 fn ttl_of(original: &InputMedia) -> Option<i32> {
     match original {
         InputMedia::UploadedPhoto(m) => m.ttl_seconds,
@@ -45,7 +64,7 @@ pub(crate) fn stored_media(original: &InputMedia, uploaded: MessageMedia) -> Opt
         MessageMedia::Document(m) => Some(InputMedia::Document(tl::types::InputMediaDocument {
             spoiler: m.spoiler,
             id: input_document(&m.document?)?,
-            video_cover: None,
+            video_cover: cover_of(original).or_else(|| m.video_cover.and_then(input_photo)),
             video_timestamp: m.video_timestamp,
             ttl_seconds: ttl_of(original),
             query: None,
@@ -162,6 +181,33 @@ mod tests {
                 };
                 assert_eq!((id.id, id.access_hash), (9, 11));
             }
+            other => panic!("unexpected media: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn document_keeps_the_video_cover() {
+        let original = InputMedia::DocumentExternal(tl::types::InputMediaDocumentExternal {
+            spoiler: false,
+            url: "https://example.com/a.mp4".into(),
+            ttl_seconds: None,
+            video_cover: input_photo(photo(5)),
+            video_timestamp: None,
+        });
+        let uploaded = MessageMedia::Document(tl::types::MessageMediaDocument {
+            nopremium: false,
+            spoiler: false,
+            video: true,
+            round: false,
+            voice: false,
+            document: Some(document(9)),
+            alt_documents: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        });
+        match stored_media(&original, uploaded) {
+            Some(InputMedia::Document(d)) => assert_eq!(d.video_cover, input_photo(photo(5))),
             other => panic!("unexpected media: {other:?}"),
         }
     }
