@@ -86,6 +86,18 @@ fn html_stray_angle_bracket_keeps_text() {
 }
 
 #[test]
+fn html_comment_is_dropped() {
+    assert_eq!(parse_html("a<!-- x > <b> -->b").0, "ab");
+}
+
+#[cfg(not(feature = "html5ever"))]
+#[test]
+fn html_unterminated_comment_is_kept() {
+    assert_eq!(parse_html("a <!-- open").0, "a <!-- open");
+}
+
+#[cfg(not(feature = "html5ever"))]
+#[test]
 fn html_unterminated_angle_bracket_keeps_rest() {
     let (text, ents) = parse_html("a <b and more");
     assert_eq!(text, "a <b and more");

@@ -30,6 +30,12 @@ pub fn parse_html(html: &str) -> (String, Vec<tl::enums::MessageEntity>) {
     let mut i = 0;
 
     while i < len {
+        if bytes[i..].starts_with(b"<!--")
+            && let Some(end) = html[i + 4..].find("-->")
+        {
+            i += 4 + end + 3;
+            continue;
+        }
         let is_tag = bytes[i] == b'<'
             && bytes
                 .get(i + 1)
