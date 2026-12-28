@@ -1140,7 +1140,10 @@ impl Client {
 
         let peer = peer.into().resolve(self).await?;
         let seed = self.get_messages(peer.clone(), &[msg_id]).await?;
-        let Some(group_id) = seed.iter().find_map(|m| m.grouped_id()) else {
+        let Some((group_id, chat)) = seed
+            .iter()
+            .find_map(|m| Some((m.grouped_id()?, m.peer_id()?.clone())))
+        else {
             return Ok(seed
                 .into_iter()
                 .filter(|m| !matches!(m.raw, tl::enums::Message::Empty(_)))
@@ -1152,7 +1155,7 @@ impl Client {
             .get_messages(peer.clone(), &ids)
             .await?
             .into_iter()
-            .filter(|m| m.grouped_id() == Some(group_id) && m.peer_id() == Some(&peer))
+            .filter(|m| m.grouped_id() == Some(group_id) && m.peer_id() == Some(&chat))
             .collect();
         group.sort_by_key(|m| m.id());
         Ok(group)
