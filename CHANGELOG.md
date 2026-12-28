@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Scheduled for release [v0.7.0] on January 1, 2027.
+
 ## [0.7.0-rc1] - 2026-12-28
 
 ### Changed

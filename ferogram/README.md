@@ -55,7 +55,7 @@ This is the main client crate and the recommended starting point for new project
 
 ```toml
 [dependencies]
-ferogram = "0.6"
+ferogram = "0.7.0-rc1"
 tokio    = { version = "1.53", features = ["full"] }
 anyhow   = "1"   # used by the examples below, optional
 ```
