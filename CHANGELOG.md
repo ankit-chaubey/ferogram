@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0-rc1] - 2026-12-28
+
 ### Changed
 
 - `Config` has a new hidden field, `invalid_proxy`. Struct literals that list every field without `..` must add it.

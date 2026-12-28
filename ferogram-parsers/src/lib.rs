@@ -13,7 +13,7 @@
  */
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![doc(html_root_url = "https://docs.rs/ferogram-parsers/0.6.9")]
+#![doc(html_root_url = "https://docs.rs/ferogram-parsers/0.7.0-rc1")]
 //! Telegram HTML and Markdown entity parsers for ferogram.
 //!
 //! This crate is part of [ferogram](https://crates.io/crates/ferogram), an async Rust

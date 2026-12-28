@@ -113,7 +113,7 @@ is built to catch.
 ## Feature flags
 
 ```toml
-ferogram = { version = "0.6.9", features = [
+ferogram = { version = "0.7.0-rc1", features = [
     "sqlite-session",         # SqliteBackend via rusqlite
     "libsql-session",         # LibSqlBackend, local file or in-memory, via libsql
     "libsql-remote-session",  # LibSqlBackend remote Turso + embedded replicas
