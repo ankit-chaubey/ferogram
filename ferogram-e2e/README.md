@@ -9,8 +9,6 @@ Telegram secret chats (end-to-end encryption) for ferogram.
 
 Implements Telegram's secret chat protocol (MTProto 2.0): key exchange, message and file encryption, re-keying, and self-destruct timers. `ferogram` re-exports this as `ferogram::e2e` behind the `e2e` feature, so most people never depend on it directly. For installation instructions see the [ferogram README](https://github.com/ankit-chaubey/ferogram).
 
-> **Early release.** This is the first release (`0.1.0`). The encryption layer has unit tests and the full flow (request, accept, send, receive) has been tried in live secret chats, but the crate is young. Expect API changes in `0.x` minor releases.
-
 ## What it does
 
 - Diffie-Hellman key exchange with Telegram's validity checks (`dh`)
@@ -26,7 +24,7 @@ Implements Telegram's secret chat protocol (MTProto 2.0): key exchange, message 
 With `ferogram`, enable the `e2e` feature:
 
 ```toml
-ferogram = { version = "0.6", features = ["e2e"] }
+ferogram = { version = "0.7", features = ["e2e"] }
 ```
 
 ```rust

@@ -4,12 +4,13 @@
 
 Security fixes are applied to the **latest published version** on crates.io. Older versions do not receive backported patches.
 
-| Version | Supported |
-|---|:---:|
-| 0.6.x (latest) | ✅ |
-| 0.5.x and below | ❌ |
+| Version | Supported | Recommended |
+|---|:---:|:---:|
+| 0.7.x (latest) | ✅ | ✅ |
+| 0.6.x | ✅ | ❌ |
+| 0.5.x and below | ❌ | ❌ |
 
-We recommend using `0.6.5` or newer.
+We recommend using `0.7.0` or newer.
 
 ---
 
