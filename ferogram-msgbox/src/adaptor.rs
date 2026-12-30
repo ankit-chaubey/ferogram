@@ -50,6 +50,8 @@ fn short_message_to_combined(short: tl::types::UpdateShortMessage) -> tl::types:
     wrap_short(tl::types::UpdateShort {
         update: tl::types::UpdateNewMessage {
             message: tl::types::Message {
+                transcribed: false,
+                transcription_timestamps: None,
                 out: short.out,
                 mentioned: short.mentioned,
                 media_unread: short.media_unread,
@@ -119,6 +121,8 @@ fn short_chat_message_to_combined(
     wrap_short(tl::types::UpdateShort {
         update: tl::types::UpdateNewMessage {
             message: tl::types::Message {
+                transcribed: false,
+                transcription_timestamps: None,
                 out: short.out,
                 mentioned: short.mentioned,
                 media_unread: short.media_unread,
@@ -317,6 +321,8 @@ pub(super) fn adapt(updates: UpdatesLike) -> Result<tl::types::UpdatesCombined, 
                     tl::enums::InputReplyTo::EphemeralMessage(_) => None,
                 });
                 let msg = tl::types::Message {
+                    transcribed: false,
+                    transcription_timestamps: None,
                     out: update.out,
                     mentioned: false,
                     media_unread: false,
@@ -544,6 +550,15 @@ impl PtsInfo {
                     count: u.pts_count,
                 }
             }
+            // Scoped to a channel box for channels, the common box otherwise.
+            DeleteMessagesUpTo(u) => Self {
+                key: match &u.peer {
+                    tl::enums::Peer::Channel(p) => Key::Channel(p.channel_id),
+                    _ => Key::Common,
+                },
+                pts: u.pts,
+                count: u.pts_count,
+            },
             DeleteChannelMessages(u) => Self {
                 key: Key::Channel(u.channel_id),
                 pts: u.pts,

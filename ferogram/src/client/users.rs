@@ -71,6 +71,7 @@ impl Client {
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         if block {
             let req = tl::functions::contacts::Block {
+                until_date: None,
                 my_stories_from,
                 id: input_peer,
             };

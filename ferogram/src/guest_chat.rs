@@ -511,6 +511,8 @@ impl<'a> GuestChatAnswer<'a> {
             }
             Some(ResultKind::Document { document, title }) => {
                 tl::enums::InputBotInlineResult::Document(tl::types::InputBotInlineResultDocument {
+                    transcribed: false,
+                    transcription_timestamps: None,
                     id,
                     r#type: "document".into(),
                     title,

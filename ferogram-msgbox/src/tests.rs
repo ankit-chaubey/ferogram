@@ -884,6 +884,9 @@ fn channel_too_long(channel_id: i64, pts: Option<i32>) -> UpdatesLike {
     UpdatesLike::Updates(Box::new(tl::enums::Updates::Updates(tl::types::Updates {
         updates: vec![tl::enums::Update::ChannelTooLong(
             tl::types::UpdateChannelTooLong {
+                last_message: None,
+                read_inbox_max_id: None,
+                read_outbox_max_id: None,
                 channel_id,
                 pts,
                 last_msg_date: None,

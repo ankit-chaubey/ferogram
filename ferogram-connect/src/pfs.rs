@@ -32,7 +32,7 @@ pub fn decode_bind_single(body: &[u8]) -> Result<(), String> {
     const NEW_SESSION: u32 = 0x9ec2_0908;
     const FUTURE_SALTS: u32 = 0xae50_0895;
     const MSGS_ACK: u32 = 0x62d6_b459;
-    const PONG: u32 = 0x0347_73c5;
+    const PONG: u32 = 0x3477_73c5;
 
     if body.len() < 4 {
         return Err("skip".to_string());

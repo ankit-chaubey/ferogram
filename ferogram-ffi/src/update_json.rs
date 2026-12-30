@@ -226,7 +226,7 @@ pub fn update(u: &Update) -> Value {
             // Variants added to the library after this mapping was written.
             let dbg = format!("{other:?}");
             let name = dbg
-                .split(|c: char| c == '(' || c == ' ' || c == '{')
+                .split(['(', ' ', '{'])
                 .next()
                 .unwrap_or("unknown");
             let mut debug = dbg.clone();

@@ -138,6 +138,17 @@ pub const ID_ATTR_FILENAME: u32 = 0x15590068;
 /// TL `vector` constructor ID.
 const TL_VECTOR: u32 = 0x1cb5c415;
 
+const ID_MEDIA_EXTERNAL_DOCUMENT: u32 = 0xfa95b0dd;
+const ID_MEDIA_WEB_PAGE: u32 = 0xe50511d8;
+const ID_ATTR_VIDEO_L23: u32 = 0x5910cccb;
+const ID_ATTR_AUDIO_L23: u32 = 0x051448e5;
+const ID_ATTR_AUDIO_L45: u32 = 0xded218e0;
+const ID_PHOTO_SIZE_EMPTY: u32 = 0x0e17e23c;
+const ID_PHOTO_SIZE: u32 = 0x77bfb61b;
+const ID_PHOTO_CACHED_SIZE: u32 = 0xe9a734fa;
+const ID_FILE_LOCATION_UNAVAILABLE: u32 = 0x7c596b46;
+const ID_FILE_LOCATION: u32 = 0x53d69076;
+
 /// A service action carried inside a `decryptedMessageService`.
 #[derive(Debug, Clone)]
 pub enum DecryptedAction {
@@ -331,6 +342,29 @@ pub enum DecryptedMedia {
         last_name: String,
         /// Telegram user id of the contact.
         user_id: i32,
+    },
+    /// A document already stored on Telegram's servers, such as a sticker.
+    /// The file is not end-to-end encrypted. The thumbnail is not kept.
+    ExternalDocument {
+        /// Document id.
+        id: i64,
+        /// Document access hash.
+        access_hash: i64,
+        /// Upload date as a Unix timestamp.
+        date: i32,
+        /// MIME type.
+        mime_type: String,
+        /// File size in bytes.
+        size: i32,
+        /// Data center that stores the file.
+        dc_id: i32,
+        /// Document attributes.
+        attributes: Vec<DocumentAttribute>,
+    },
+    /// A link preview.
+    WebPage {
+        /// Page URL.
+        url: String,
     },
     /// A media type this crate does not know.
     Unknown {
@@ -561,6 +595,35 @@ fn serialize_doc_attr(buf: &mut Vec<u8>, attr: &DocumentAttribute) {
     }
 }
 
+/// Consume a `PhotoSize`, including its `FileLocation` when it has one.
+fn skip_photo_size(data: &[u8], offset: &mut usize) -> Result<(), E2eError> {
+    let ctor = read_u32(data, offset)?;
+    read_string(data, offset)?; // type
+    match ctor {
+        ID_PHOTO_SIZE_EMPTY => return Ok(()),
+        ID_PHOTO_SIZE | ID_PHOTO_CACHED_SIZE => {}
+        _ => return Err(E2eError::TlDeserializationFailed),
+    }
+    match read_u32(data, offset)? {
+        ID_FILE_LOCATION => {
+            read_i32(data, offset)?; // dc_id
+        }
+        ID_FILE_LOCATION_UNAVAILABLE => {}
+        _ => return Err(E2eError::TlDeserializationFailed),
+    }
+    read_i64(data, offset)?; // volume_id
+    read_i32(data, offset)?; // local_id
+    read_i64(data, offset)?; // secret
+    read_i32(data, offset)?; // w
+    read_i32(data, offset)?; // h
+    if ctor == ID_PHOTO_SIZE {
+        read_i32(data, offset)?; // size
+    } else {
+        read_bytes(data, offset)?;
+    }
+    Ok(())
+}
+
 fn deserialize_doc_attr(data: &[u8], offset: &mut usize) -> Result<DocumentAttribute, E2eError> {
     let ctor = read_u32(data, offset)?;
     match ctor {
@@ -615,6 +678,21 @@ fn deserialize_doc_attr(data: &[u8], offset: &mut usize) -> Result<DocumentAttri
                 performer,
             })
         }
+        ID_ATTR_VIDEO_L23 => Ok(DocumentAttribute::Video {
+            duration: read_i32(data, offset)?,
+            w: read_i32(data, offset)?,
+            h: read_i32(data, offset)?,
+        }),
+        ID_ATTR_AUDIO_L23 => Ok(DocumentAttribute::Audio {
+            duration: read_i32(data, offset)?,
+            title: None,
+            performer: None,
+        }),
+        ID_ATTR_AUDIO_L45 => Ok(DocumentAttribute::Audio {
+            duration: read_i32(data, offset)?,
+            title: Some(read_string(data, offset)?),
+            performer: Some(read_string(data, offset)?),
+        }),
         ID_ATTR_FILENAME => Ok(DocumentAttribute::FileName {
             file_name: read_string(data, offset)?,
         }),
@@ -692,6 +770,34 @@ pub fn serialize_media(buf: &mut Vec<u8>, media: &DecryptedMedia) {
             write_string(buf, first_name);
             write_string(buf, last_name);
             write_i32(buf, *user_id);
+        }
+        DecryptedMedia::ExternalDocument {
+            id,
+            access_hash,
+            date,
+            mime_type,
+            size,
+            dc_id,
+            attributes,
+        } => {
+            write_u32(buf, ID_MEDIA_EXTERNAL_DOCUMENT);
+            write_i64(buf, *id);
+            write_i64(buf, *access_hash);
+            write_i32(buf, *date);
+            write_string(buf, mime_type);
+            write_i32(buf, *size);
+            write_u32(buf, ID_PHOTO_SIZE_EMPTY);
+            write_string(buf, "");
+            write_i32(buf, *dc_id);
+            write_u32(buf, TL_VECTOR);
+            write_i32(buf, attributes.len() as i32);
+            for attr in attributes {
+                serialize_doc_attr(buf, attr);
+            }
+        }
+        DecryptedMedia::WebPage { url } => {
+            write_u32(buf, ID_MEDIA_WEB_PAGE);
+            write_string(buf, url);
         }
         DecryptedMedia::Unknown { .. } => {
             write_u32(buf, ID_MEDIA_EMPTY);
@@ -858,6 +964,37 @@ pub fn deserialize_media(data: &[u8], offset: &mut usize) -> Result<DecryptedMed
                 caption,
             })
         }
+
+        ID_MEDIA_EXTERNAL_DOCUMENT => {
+            let id = read_i64(data, offset)?;
+            let access_hash = read_i64(data, offset)?;
+            let date = read_i32(data, offset)?;
+            let mime_type = read_string(data, offset)?;
+            let size = read_i32(data, offset)?;
+            skip_photo_size(data, offset)?;
+            let dc_id = read_i32(data, offset)?;
+            if read_u32(data, offset)? != TL_VECTOR {
+                return Err(E2eError::TlDeserializationFailed);
+            }
+            let count = read_i32(data, offset)?.clamp(0, 64);
+            let mut attributes = Vec::new();
+            for _ in 0..count {
+                attributes.push(deserialize_doc_attr(data, offset)?);
+            }
+            Ok(DecryptedMedia::ExternalDocument {
+                id,
+                access_hash,
+                date,
+                mime_type,
+                size,
+                dc_id,
+                attributes,
+            })
+        }
+
+        ID_MEDIA_WEB_PAGE => Ok(DecryptedMedia::WebPage {
+            url: read_string(data, offset)?,
+        }),
 
         ID_MEDIA_GEO => {
             let lat = read_f64(data, offset)?;
@@ -1168,4 +1305,98 @@ pub fn make_random_bytes() -> Vec<u8> {
     let mut rb = vec![0u8; 15 + extra];
     rand::rng().fill_bytes(&mut rb);
     rb
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn external_document(thumb: &[u8]) -> Vec<u8> {
+        let mut b = Vec::new();
+        write_u32(&mut b, ID_MEDIA_EXTERNAL_DOCUMENT);
+        write_i64(&mut b, 1);
+        write_i64(&mut b, 2);
+        write_i32(&mut b, 3);
+        write_string(&mut b, "image/webp");
+        write_i32(&mut b, 4);
+        b.extend_from_slice(thumb);
+        write_i32(&mut b, 5);
+        write_u32(&mut b, TL_VECTOR);
+        write_i32(&mut b, 1);
+        write_u32(&mut b, ID_ATTR_ANIMATED);
+        b
+    }
+
+    fn photo_size(ctor: u32, location: u32) -> Vec<u8> {
+        let mut b = Vec::new();
+        write_u32(&mut b, ctor);
+        write_string(&mut b, "s");
+        write_u32(&mut b, location);
+        if location == ID_FILE_LOCATION {
+            write_i32(&mut b, 2);
+        }
+        write_i64(&mut b, 7);
+        write_i32(&mut b, 8);
+        write_i64(&mut b, 9);
+        write_i32(&mut b, 90);
+        write_i32(&mut b, 90);
+        if ctor == ID_PHOTO_SIZE {
+            write_i32(&mut b, 100);
+        } else {
+            write_bytes(&mut b, &[1, 2, 3]);
+        }
+        b
+    }
+
+    #[test]
+    fn external_document_consumes_every_thumb_kind() {
+        let mut empty = Vec::new();
+        write_u32(&mut empty, ID_PHOTO_SIZE_EMPTY);
+        write_string(&mut empty, "");
+        for thumb in [
+            empty,
+            photo_size(ID_PHOTO_SIZE, ID_FILE_LOCATION),
+            photo_size(ID_PHOTO_CACHED_SIZE, ID_FILE_LOCATION_UNAVAILABLE),
+        ] {
+            let data = external_document(&thumb);
+            let mut offset = 0;
+            let media = deserialize_media(&data, &mut offset).unwrap();
+            assert_eq!(offset, data.len());
+            assert!(matches!(
+                media,
+                DecryptedMedia::ExternalDocument { dc_id: 5, ref attributes, .. }
+                    if matches!(attributes[..], [DocumentAttribute::Animated])
+            ));
+        }
+    }
+
+    #[test]
+    fn web_page_round_trips() {
+        let mut data = Vec::new();
+        let url = "https://telegram.org".to_string();
+        serialize_media(&mut data, &DecryptedMedia::WebPage { url: url.clone() });
+        let media = deserialize_media(&data, &mut 0).unwrap();
+        assert!(matches!(media, DecryptedMedia::WebPage { url: u } if u == url));
+    }
+
+    #[test]
+    fn old_attributes_consume_their_fields() {
+        let mut data = Vec::new();
+        write_u32(&mut data, ID_ATTR_AUDIO_L45);
+        write_i32(&mut data, 1);
+        write_string(&mut data, "t");
+        write_string(&mut data, "p");
+        write_u32(&mut data, ID_ATTR_VIDEO_L23);
+        for v in [1, 2, 3] {
+            write_i32(&mut data, v);
+        }
+        write_u32(&mut data, ID_ATTR_AUDIO_L23);
+        write_i32(&mut data, 1);
+        let mut offset = 0;
+        for _ in 0..3 {
+            let attr = deserialize_doc_attr(&data, &mut offset).unwrap();
+            assert!(!matches!(attr, DocumentAttribute::Unknown { .. }));
+        }
+        assert_eq!(offset, data.len());
+    }
 }

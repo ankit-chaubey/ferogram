@@ -225,12 +225,14 @@ pub async fn run(conn: &Conn, method: &str, a: &Value) -> Result<Value, FgError>
         }
 
         "forward_messages" => {
-            let mut opts = ForwardOptions::default();
-            opts.silent = flag(a, "silent");
-            opts.drop_author = flag(a, "drop_author");
-            opts.drop_media_captions = flag(a, "drop_media_captions");
-            opts.noforwards = flag(a, "noforwards");
-            opts.reply_to = opt_i64(a, "reply_to").map(|n| n as i32);
+            let opts = ForwardOptions {
+                silent: flag(a, "silent"),
+                drop_author: flag(a, "drop_author"),
+                drop_media_captions: flag(a, "drop_media_captions"),
+                noforwards: flag(a, "noforwards"),
+                reply_to: opt_i64(a, "reply_to").map(|n| n as i32),
+                ..Default::default()
+            };
             let sent = cl
                 .forward_messages(peer_arg(a, "to")?, &ids(a, "ids")?, peer_arg(a, "from")?, opts)
                 .await?;

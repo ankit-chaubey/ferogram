@@ -273,6 +273,7 @@ impl Client {
     pub async fn sign_in(&self, token: &LoginToken, code: &str) -> Result<String, SignInError> {
         tracing::debug!("[ferogram::auth] submitting auth.signIn");
         let req = tl::functions::auth::SignIn {
+            auto_code_entry: false,
             phone_number: token.phone.clone(),
             phone_code_hash: token.phone_code_hash.clone(),
             phone_code: Some(code.trim().to_string()),
@@ -562,6 +563,7 @@ impl Client {
             api_id: self.inner.api_id,
             api_hash: self.inner.api_hash.clone(),
             settings: tl::enums::CodeSettings::CodeSettings(tl::types::CodeSettings {
+                sim_status: None,
                 allow_flashcall: opts.allow_flashcall,
                 current_number: opts.current_number,
                 allow_app_hash: opts.allow_app_hash,

@@ -226,6 +226,7 @@ pub(crate) fn param_attr_name(param: &Parameter) -> String {
     match param.name.as_str() {
         "final" => "r#final".into(),
         "loop" => "r#loop".into(),
+        "ref" => "r#ref".into(),
         "self" => "is_self".into(),
         "static" => "r#static".into(),
         "type" => "r#type".into(),

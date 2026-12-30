@@ -64,6 +64,8 @@ impl Client {
                 );
             }
             let req = tl::functions::messages::SendMedia {
+                transcribed: false,
+                transcription_timestamps: None,
                 silent: msg.silent,
                 background: msg.background,
                 clear_draft: msg.clear_draft,
@@ -270,6 +272,8 @@ impl Client {
             let mut cur = Cursor::from_slice(&body[4..]);
             if let Ok(m) = tl::types::UpdateShortMessage::deserialize(&mut cur) {
                 let msg = tl::types::Message {
+                    transcribed: false,
+                    transcription_timestamps: None,
                     out: m.out,
                     mentioned: m.mentioned,
                     media_unread: m.media_unread,
@@ -431,6 +435,8 @@ impl Client {
         peer: &tl::enums::Peer,
     ) -> update::IncomingMessage {
         let msg = tl::types::Message {
+            transcribed: false,
+            transcription_timestamps: None,
             out: sent.out,
             mentioned: false,
             media_unread: false,
@@ -528,6 +534,8 @@ impl Client {
         entities: Option<Vec<tl::enums::MessageEntity>>,
     ) -> update::IncomingMessage {
         let msg = tl::types::Message {
+            transcribed: false,
+            transcription_timestamps: None,
             out: true,
             mentioned: false,
             media_unread: false,
@@ -649,6 +657,8 @@ impl Client {
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let msg = new_text.into();
         let req = tl::functions::messages::EditMessage {
+            transcribed: false,
+            transcription_timestamps: None,
             no_webpage: msg.no_webpage,
             invert_media: msg.invert_media,
             peer: input_peer,
@@ -1617,6 +1627,7 @@ impl Client {
         let peer = peer.into().resolve(self).await?;
         let input_peer = self.inner.peer_cache.read().await.peer_to_input(&peer)?;
         let req = tl::functions::messages::TranslateText {
+            r#ref: None,
             peer: Some(input_peer),
             id: Some(msg_ids),
             text: None,

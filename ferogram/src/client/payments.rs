@@ -116,6 +116,8 @@ impl Client {
         }));
 
         let req = tl::functions::messages::SendMedia {
+            transcribed: false,
+            transcription_timestamps: None,
             silent: false,
             background: false,
             clear_draft: false,

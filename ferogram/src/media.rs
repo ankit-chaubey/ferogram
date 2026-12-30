@@ -627,6 +627,7 @@ impl UploadedFile {
                     mime_type: mime.to_string(),
                     attributes: vec![
                         tl::enums::DocumentAttribute::Video(tl::types::DocumentAttributeVideo {
+                            display_metadata: None,
                             round_message: false,
                             supports_streaming: true,
                             nosound: false,
@@ -3131,6 +3132,8 @@ impl Client {
         let entities = self.resolve_outgoing_entities(msg.entities.clone()).await;
         let send_as = self.resolve_send_as(msg.send_as.clone()).await?;
         let req = tl::functions::messages::SendMedia {
+            transcribed: false,
+            transcription_timestamps: None,
             silent: msg.silent,
             background: msg.background,
             clear_draft: msg.clear_draft,

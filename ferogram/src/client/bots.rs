@@ -324,6 +324,8 @@ impl Client {
     ) -> Result<bool, InvocationError> {
         let msg = new_text.into();
         let req = tl::functions::messages::EditInlineBotMessage {
+            transcribed: false,
+            transcription_timestamps: None,
             no_webpage: msg.no_webpage,
             invert_media: msg.invert_media,
             id,
@@ -433,6 +435,8 @@ impl Client {
             None
         };
         let req = tl::functions::bots::SetBotInfo {
+            description_document: None,
+            description_photo: None,
             bot: bot_input,
             lang_code: lang_code.to_string(),
             name: name.map(|s| s.to_string()),

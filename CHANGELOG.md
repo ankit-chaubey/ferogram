@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Secret chats decode external documents (`DecryptedMedia::ExternalDocument`) and link previews (`DecryptedMedia::WebPage`). Exhaustive matches on `DecryptedMedia` need the two new arms.
+- Secret chats decode the older video and audio document attributes.
+
+### Changed
+
+- TL layer 237 to 239, from Telegram Desktop's `api.tl`. Raw constructors and functions with new fields need those fields set in struct literals, including `Message`, `messages.SendMedia`, `messages.EditMessage`, `auth.SignIn` and `contacts.Block`.
+- The TL generator escapes a field named `ref` as `r#ref`.
+
+### Fixed
+
+- `updateDeleteMessagesUpTo` advances the pts of the box it belongs to.
+- A `pong` received while waiting for the PFS key binding response is skipped. The constructor ID it was matched against had a missing digit.
+
 ---
 
 ## [0.7.0] - 2027-01-01

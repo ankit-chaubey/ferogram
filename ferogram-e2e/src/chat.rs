@@ -518,7 +518,7 @@ impl<T: E2eTransport> E2eClient<T> {
 
     /// Send a photo to a secret chat.
     ///
-    /// Uses `DecryptedMedia::Photo` (constructor 0x32798a8c), which is what
+    /// Uses `DecryptedMedia::Photo` (constructor 0xf1fa8d78), which is what
     /// official clients send for inline photos. `w` and `h` are the image
     /// dimensions in pixels; pass 0 if unknown. `ttl` is self-destruct seconds
     /// (0 = no TTL). Returns the `random_id` of the sent message.

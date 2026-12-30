@@ -1514,6 +1514,8 @@ impl InlineSend {
             };
         let msg = new_text.into();
         let req = tl::functions::messages::EditInlineBotMessage {
+            transcribed: false,
+            transcription_timestamps: None,
             no_webpage: msg.no_webpage,
             invert_media: msg.invert_media,
             id: msg_id,
@@ -2192,6 +2194,7 @@ pub(crate) fn from_single_update_with_peers(
 fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
     use tl::enums::Update::*;
     match upd {
+        AgentSettings(_) => 0xba97db77,
         AttachMenuBots => 0x17b7a20b,
         AutoSaveSettings => 0xec05b097,
         BotBusinessConnect(_) => 0x8ae5c97a,
@@ -2226,7 +2229,7 @@ fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
         ChannelMessageViews(_) => 0xf226ac08,
         ChannelParticipant(_) => 0x985d3abb,
         ChannelReadMessagesContents(_) => 0x25f324f7,
-        ChannelTooLong(_) => 0xf4e4e5a,
+        ChannelTooLong(_) => 0x54dec275,
         ChannelUserTyping(_) => 0x8c88c923,
         ChannelViewForumAsMessages(_) => 0x7b68920,
         ChannelWebPage(_) => 0x2f2ba99f,
@@ -2244,6 +2247,7 @@ fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
         DeleteChannelMessages(_) => 0xc32d5b12,
         DeleteGroupCallMessages(_) => 0x3e85e92c,
         DeleteMessages(_) => 0xa20db0e5,
+        DeleteMessagesUpTo(_) => 0xa1e909fc,
         DeleteQuickReply(_) => 0x53e6f1ec,
         DeleteQuickReplyMessages(_) => 0x566fe7cd,
         DeleteScheduledMessages(_) => 0xf2a71983,
@@ -2345,8 +2349,8 @@ fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
         Story(_) => 0x75b3b798,
         StoryId(_) => 0x1bf335b9,
         Theme(_) => 0x8216fba3,
-        TranscribedAudio(_) => 0x84cd5a,
-        TranscribedAudioFile(_) => 0x734c2e7b,
+        TranscribedAudio(_) => 0xefbae50e,
+        TranscribedAudioFile(_) => 0xc989bb31,
         User(_) => 0x20529438,
         UserEmojiStatus(_) => 0x28373599,
         UserName(_) => 0xa7848924,
@@ -2379,6 +2383,8 @@ fn tl_constructor_id(upd: &tl::enums::Update) -> u32 {
 
 pub(crate) fn make_short_dm(m: tl::types::UpdateShortMessage) -> IncomingMessage {
     let msg = tl::types::Message {
+        transcribed: false,
+        transcription_timestamps: None,
         out: m.out,
         mentioned: m.mentioned,
         media_unread: m.media_unread,
@@ -2440,6 +2446,8 @@ pub(crate) fn make_short_dm(m: tl::types::UpdateShortMessage) -> IncomingMessage
 
 pub(crate) fn make_short_chat(m: tl::types::UpdateShortChatMessage) -> IncomingMessage {
     let msg = tl::types::Message {
+        transcribed: false,
+        transcription_timestamps: None,
         out: m.out,
         mentioned: m.mentioned,
         media_unread: m.media_unread,
