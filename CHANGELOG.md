@@ -9,7 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Scheduled for release [v0.7.0] on January 1, 2027.
+---
+
+## [0.7.0] - 2027-01-01
+
+Stable release. The library code is the same as 0.7.0-rc1; see the entry below for the changes and fixes.
+
+### Changed
+
+- All workspace crates are versioned 0.7.0, and `ferogram-e2e` is 0.2.0.
+- `SECURITY.md` recommends 0.7.0 or newer.
+- The `ferogram-e2e` README installs `ferogram` 0.7.
+
+---
 
 ## [0.7.0-rc1] - 2026-12-28
 
