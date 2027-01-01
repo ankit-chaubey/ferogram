@@ -609,7 +609,7 @@ impl Client {
             .ok_or_else(|| InvocationError::Deserialize("getUsers returned no user".into()))
     }
 
-    async fn get_password_info(&self) -> Result<PasswordToken, InvocationError> {
+    pub(crate) async fn get_password_info(&self) -> Result<PasswordToken, InvocationError> {
         tracing::debug!("[ferogram::auth] fetching 2FA password parameters");
         let body = self
             .rpc_call_raw(&tl::functions::account::GetPassword {})

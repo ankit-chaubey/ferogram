@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Client::qr_login()` runs the whole QR login. It refreshes the code when it expires and finishes on `updateLoginToken`, without polling.
+- The `qr` feature adds `QrCode::render()` and `Client::interactive_qr_sign_in()` for terminals.
+
 ### Fixed
 
 - The `future_auth_token` returned at login is stored, and a logout without a token no longer clears it.

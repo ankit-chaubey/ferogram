@@ -36,6 +36,7 @@ tracing        = { version = "0.1" }
 serde          = { version = "1", features = ["derive"] }
 mime_guess     = "2"
 base64         = "0.23.0"
+qrcode         = { version = "0.14", default-features = false, optional = true }
 chrono         = { version = "0.4.20", features = ["clock"] }
 reqwest        = { version = "0.13.1", default-features = false, features = ["rustls", "json"], optional = true }
 serde_json     = "1"
@@ -48,6 +49,8 @@ lofty = { version = "0.25.5", optional = true }
 
 [features]
 default = []
+## Draw login QR codes in the terminal (`QrCode::render`, `interactive_qr_sign_in`).
+qr              = ["dep:qrcode"]
 ## Enable the `#[derive(FsmState)]` and related proc-macros from ferogram-derive.
 derive          = ["dep:ferogram-derive"]
 ## Persist sessions to a local SQLite database (via rusqlite, bundled sqlite3).

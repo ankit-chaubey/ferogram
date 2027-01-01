@@ -318,6 +318,7 @@ pub use ferogram_derive::FsmState;
 
 pub use builder::{BuilderError, ClientBuilder};
 pub use client::Client;
+pub use client::QrCode;
 #[cfg(feature = "experimental")]
 pub use client::files::{DownloadFile, TransferConfig, Upload, UploadFile};
 pub use client::{Config, ShutdownToken, UpdateStream};

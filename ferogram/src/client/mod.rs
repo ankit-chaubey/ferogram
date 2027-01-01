@@ -503,6 +503,8 @@ pub(crate) struct ClientInner {
     /// A single long-lived task owns the sequential diff loop, and callers
     /// just notify it instead of spawning new tasks.
     pub(crate) diff_notify: std::sync::Arc<tokio::sync::Notify>,
+    /// Signalled when `updateLoginToken` arrives, for [`Client::qr_login`].
+    pub(crate) login_token_notify: tokio::sync::Notify,
 
     /// `future_auth_token` captured from a previous `sign_out()` call (or
     /// restored from the loaded session). Replayed automatically by
@@ -636,6 +638,8 @@ pub(crate) mod files;
 mod forum;
 mod invites;
 mod messages;
+mod qr;
+pub use qr::QrCode;
 mod payments;
 mod polls;
 mod privacy;
@@ -928,6 +932,7 @@ impl Client {
             session_snapshot_dirty: std::sync::atomic::AtomicBool::new(false),
             experimental: config.experimental_features.clone(),
             diff_notify: std::sync::Arc::new(tokio::sync::Notify::new()),
+            login_token_notify: tokio::sync::Notify::new(),
             future_auth_token: parking_lot::Mutex::new(config.future_auth_token.clone().or_else(
                 || {
                     loaded_session
@@ -2580,6 +2585,10 @@ impl Client {
             }
             drop(cache);
             self.mark_session_snapshot_dirty();
+        }
+
+        if parsed.original.as_ref().is_some_and(qr::has_login_token) {
+            self.inner.login_token_notify.notify_one();
         }
 
         // Use the already-parsed Updates object; never re-deserialize raw bytes.

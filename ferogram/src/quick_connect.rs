@@ -145,6 +145,36 @@ fn prompt(msg: &str) -> Result<String, QuickConnectError> {
     prompt_io(msg).map_err(QuickConnectError::Io)
 }
 
+#[cfg(feature = "qr")]
+impl Client {
+    /// Show a login QR code in the terminal, refresh it until it is scanned,
+    /// and prompt for the 2FA password if required. Returns the signed-in
+    /// user's display name.
+    pub async fn interactive_qr_sign_in(&self) -> Result<String, InvocationError> {
+        let result = self
+            .qr_login(|qr| {
+                // Clear the screen so only the live code is visible.
+                print!("\x1b[2J\x1b[H");
+                println!("Scan with Telegram: Settings > Devices > Link Desktop Device\n");
+                match qr.render() {
+                    Some(image) => println!("{image}"),
+                    None => println!("{}", qr.url),
+                }
+            })
+            .await;
+
+        match result {
+            Ok(name) => Ok(name),
+            Err(SignInError::PasswordRequired(pw_token)) => {
+                println!("🔒 Two-step verification enabled");
+                let password = prompt_password(pw_token.hint())?;
+                self.check_password(*pw_token, password.as_bytes()).await
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
 /// Prompt for the 2FA password, showing the account's password hint if it
 /// has one.
 fn prompt_password(hint: Option<&str>) -> io::Result<String> {
