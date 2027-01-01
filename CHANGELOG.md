@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The interactive sign-in prompts show the 2FA password hint, when the account has one.
 - `Client::future_auth_token()` and `Client::save_future_auth_token()` to read, back up and restore the logout token.
 - Secret chats decode external documents (`DecryptedMedia::ExternalDocument`) and link previews (`DecryptedMedia::WebPage`). Exhaustive matches on `DecryptedMedia` need the two new arms.
 - Secret chats decode the older video and audio document attributes.

@@ -113,7 +113,7 @@ impl Client {
             SendCodeOutcome::CodeRequired(token) => token,
             SendCodeOutcome::PasswordRequired(pw_token) => {
                 println!("🔒 Two-step verification enabled");
-                let password = prompt_io("Enter your 2FA password: ")?;
+                let password = prompt_password(pw_token.hint())?;
                 return self.check_password(*pw_token, password.as_bytes()).await;
             }
         };
@@ -125,7 +125,7 @@ impl Client {
             Ok(name) => Ok(name),
             Err(SignInError::PasswordRequired(pw_token)) => {
                 println!("🔒 Two-step verification enabled");
-                let password = prompt_io("Enter your 2FA password: ")?;
+                let password = prompt_password(pw_token.hint())?;
                 Ok(self.check_password(*pw_token, password.as_bytes()).await?)
             }
             Err(e) => Err(e.into()),
@@ -143,6 +143,15 @@ fn is_bot_token(s: &str) -> bool {
 
 fn prompt(msg: &str) -> Result<String, QuickConnectError> {
     prompt_io(msg).map_err(QuickConnectError::Io)
+}
+
+/// Prompt for the 2FA password, showing the account's password hint if it
+/// has one.
+fn prompt_password(hint: Option<&str>) -> io::Result<String> {
+    if let Some(hint) = hint.filter(|h| !h.is_empty()) {
+        println!("💡 Password hint: {hint}");
+    }
+    prompt_io("Enter your 2FA password: ")
 }
 
 fn prompt_io(msg: &str) -> io::Result<String> {
