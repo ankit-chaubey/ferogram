@@ -65,7 +65,7 @@ returns `FG_ERR_AUTH` and can be retried. The session is saved after every succe
 |---|---|---|
 | `is_authorized` | | `{"authorized":bool}` |
 | `bot_sign_in` | `token` | `{"status":"ok","name"}` |
-| `request_login_code` | `phone` | `{"status":"code_required","phone","phone_code_hash"}` or `{"status":"authorized","name"}` |
+| `request_login_code` | `phone` | `{"status":"code_required","phone","phone_code_hash"}` or `{"status":"authorized","name"}` or `{"status":"password_required","hint"}` |
 | `resend_code` | `reason` (optional) | same as `request_login_code` |
 | `sign_in` | `code` | `{"status":"ok","name"}` or `{"status":"password_required","hint"}` |
 | `check_password` | `password` | `{"status":"ok","name"}` |

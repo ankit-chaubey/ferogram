@@ -318,6 +318,7 @@ fn sent_code(conn: &Conn, outcome: SendCodeOutcome) -> Result<Vec<u8>, FgError> 
         SendCodeOutcome::AlreadyAuthorized(name) => {
             out(json!({ "status": "authorized", "name": name }))
         }
+        SendCodeOutcome::PasswordRequired(pt) => password_required(conn, *pt),
     }
 }
 

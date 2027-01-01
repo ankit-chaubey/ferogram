@@ -51,7 +51,7 @@ These also go through `fg_call`. Login state is kept in the client. A wrong code
 |---|---|---|
 | `is_authorized` | | `{"authorized"}` |
 | `bot_sign_in` | `token` | `{"status", "name"}` |
-| `request_login_code` | `phone` | `{"status": "code_required", "phone", "phone_code_hash"}` or `{"status": "authorized", "name"}` |
+| `request_login_code` | `phone` | `{"status": "code_required", "phone", "phone_code_hash"}` or `{"status": "authorized", "name"}` or `{"status": "password_required", "hint"}` |
 | `resend_code` | `reason` (optional), `phone` and `phone_code_hash` to continue a login from another process | like `request_login_code` |
 | `sign_in` | `code`, and optionally `phone` and `phone_code_hash` | `{"status": "ok", "name"}` or `{"status": "password_required", "hint"}` |
 | `check_password` | `password` | `{"status": "ok", "name"}` |

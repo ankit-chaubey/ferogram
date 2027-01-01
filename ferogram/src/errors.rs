@@ -121,11 +121,11 @@ pub struct LoginToken {
 ///
 /// # Fast re-authentication via logout tokens
 ///
-/// When a user logs out through [`crate::Client::sign_out`] while having
-/// logged in before, Telegram can issue a `future_auth_token` inside the
-/// `auth.loggedOut` constructor. `sign_out()` captures this automatically
-/// and [`crate::Client::request_login_code`] replays it on the next login,
-/// so [`SendCodeOutcome::AlreadyAuthorized`] can happen with no extra work.
+/// Telegram can send a `future_auth_token` when a user logs in
+/// (`auth.authorization`) and when they log out (`auth.loggedOut`). The client
+/// keeps the latest one and [`crate::Client::request_login_code`] replays it,
+/// which can give [`SendCodeOutcome::AlreadyAuthorized`], or
+/// [`SendCodeOutcome::PasswordRequired`] on accounts with 2FA.
 ///
 /// Set [`SendCodeOptions::logout_tokens`] yourself only to override that, for
 /// example to supply a token obtained outside this client.
@@ -173,6 +173,10 @@ pub enum SendCodeOutcome {
     /// immediately. The contained `String` is the account's display name.
     /// No code entry is needed, the client is already signed in.
     AlreadyAuthorized(String),
+    /// Telegram accepted a logout token but the account has 2FA enabled. No
+    /// code is sent; pass the [`PasswordToken`] to
+    /// [`crate::Client::check_password`].
+    PasswordRequired(Box<PasswordToken>),
 }
 
 // Typed error helpers

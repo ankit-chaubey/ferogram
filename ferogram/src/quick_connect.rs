@@ -111,6 +111,11 @@ impl Client {
         let token = match outcome {
             SendCodeOutcome::AlreadyAuthorized(name) => return Ok(name),
             SendCodeOutcome::CodeRequired(token) => token,
+            SendCodeOutcome::PasswordRequired(pw_token) => {
+                println!("🔒 Two-step verification enabled");
+                let password = prompt_io("Enter your 2FA password: ")?;
+                return self.check_password(*pw_token, password.as_bytes()).await;
+            }
         };
 
         println!("📨 Code sent, check Telegram (or SMS)");

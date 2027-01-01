@@ -9,13 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `future_auth_token` returned at login is stored, and a logout without a token no longer clears it.
+- `request_login_code()` and `resend_code()` return `SendCodeOutcome::PasswordRequired` when Telegram answers `SESSION_PASSWORD_NEEDED`. Exhaustive matches on `SendCodeOutcome` need the new arm.
+
 ### Added
 
+- `Client::future_auth_token()` and `Client::save_future_auth_token()` to read, back up and restore the logout token.
 - Secret chats decode external documents (`DecryptedMedia::ExternalDocument`) and link previews (`DecryptedMedia::WebPage`). Exhaustive matches on `DecryptedMedia` need the two new arms.
 - Secret chats decode the older video and audio document attributes.
 
 ### Changed
 
+- `sign_out()` saves the session before returning, so the `future_auth_token` survives a process exit right after logout.
 - TL layer 237 to 239, from Telegram Desktop's `api.tl`. Raw constructors and functions with new fields need those fields set in struct literals, including `Message`, `messages.SendMedia`, `messages.EditMessage`, `auth.SignIn` and `contacts.Block`.
 - The TL generator escapes a field named `ref` as `r#ref`.
 

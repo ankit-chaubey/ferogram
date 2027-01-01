@@ -99,6 +99,9 @@ impl Client {
     ///     SendCodeOutcome::CodeRequired(token) => {
     ///         // prompt user for code, then call client.sign_in(&token, code).await
     ///     }
+    ///     SendCodeOutcome::PasswordRequired(token) => {
+    ///         // prompt for the 2FA password, then call client.check_password
+    ///     }
     ///     SendCodeOutcome::AlreadyAuthorized(name) => {
     ///         println!("Welcome back, {name}!");
     ///     }
@@ -132,6 +135,9 @@ impl Client {
     ///     ..Default::default()
     /// };
     /// match client.request_login_code_with_options("+1234567890", opts).await? {
+    ///     SendCodeOutcome::PasswordRequired(token) => {
+    ///         // prompt for the 2FA password, then call client.check_password
+    ///     }
     ///     SendCodeOutcome::AlreadyAuthorized(name) => {
     ///         println!("Welcome back, {name}!");
     ///     }
@@ -159,8 +165,10 @@ impl Client {
 
         tracing::info!("[ferogram::auth] not signed in; requesting login code from Telegram");
         let req = self.make_send_code_req(phone, opts);
-        let body: Vec<u8> = self.rpc_call_raw(&req).await?;
-        self.handle_sent_code(phone, &body).await
+        match self.rpc_call_raw(&req).await {
+            Ok(body) => self.handle_sent_code(phone, &body).await,
+            Err(e) => self.password_or_error(e).await,
+        }
     }
 
     /// Ask Telegram to resend the login code via a different delivery method.
@@ -184,8 +192,24 @@ impl Client {
             phone_code_hash: token.phone_code_hash.clone(),
             reason: reason.map(str::to_string),
         };
-        let body: Vec<u8> = self.rpc_call_raw(&req).await?;
-        self.handle_sent_code(&token.phone, &body).await
+        match self.rpc_call_raw(&req).await {
+            Ok(body) => self.handle_sent_code(&token.phone, &body).await,
+            Err(e) => self.password_or_error(e).await,
+        }
+    }
+
+    /// With 2FA enabled, an accepted logout token makes Telegram answer
+    /// `SESSION_PASSWORD_NEEDED` in place of sending a code.
+    async fn password_or_error(
+        &self,
+        e: InvocationError,
+    ) -> Result<SendCodeOutcome, InvocationError> {
+        if !e.is("SESSION_PASSWORD_NEEDED") {
+            return Err(e);
+        }
+        tracing::info!("[ferogram::auth] 2FA password required");
+        let t = self.get_password_info().await?;
+        Ok(SendCodeOutcome::PasswordRequired(Box::new(t)))
     }
 
     /// Decode an `auth.SentCode` response body and turn it into a
@@ -253,6 +277,13 @@ impl Client {
                             .welcomed
                             .store(true, std::sync::atomic::Ordering::SeqCst);
                         let _ = self.sync_pts_state().await;
+                        if let Some(t) = a.future_auth_token
+                            && let Err(e) = self.save_future_auth_token(t).await
+                        {
+                            tracing::warn!(
+                                "[ferogram::auth] could not save future_auth_token: {e}"
+                            );
+                        }
                         Ok(SendCodeOutcome::AlreadyAuthorized(name))
                     }
                     tl::enums::auth::Authorization::SignUpRequired(_) => {
@@ -309,6 +340,11 @@ impl Client {
                     .welcomed
                     .store(true, std::sync::atomic::Ordering::SeqCst);
                 let _ = self.sync_pts_state().await;
+                if let Some(t) = a.future_auth_token
+                    && let Err(e) = self.save_future_auth_token(t).await
+                {
+                    tracing::warn!("[ferogram::auth] could not save future_auth_token: {e}");
+                }
                 Ok(name)
             }
             tl::enums::auth::Authorization::SignUpRequired(_) => {
@@ -373,6 +409,11 @@ impl Client {
                     .welcomed
                     .store(true, std::sync::atomic::Ordering::SeqCst);
                 let _ = self.sync_pts_state().await;
+                if let Some(t) = a.future_auth_token
+                    && let Err(e) = self.save_future_auth_token(t).await
+                {
+                    tracing::warn!("[ferogram::auth] could not save future_auth_token: {e}");
+                }
                 Ok(name)
             }
             tl::enums::auth::Authorization::SignUpRequired(_) => Err(InvocationError::Deserialize(
@@ -381,11 +422,33 @@ impl Client {
         }
     }
 
+    /// The stored `future_auth_token`, if any.
+    pub fn future_auth_token(&self) -> Option<Vec<u8>> {
+        self.inner.future_auth_token.lock().clone()
+    }
+
+    /// Store a `future_auth_token` and save the session, replacing any stored
+    /// token. [`Client::request_login_code`] sends it on the next login.
+    ///
+    /// Login and logout tokens are stored automatically. Use this for a token
+    /// kept outside this session.
+    ///
+    /// # Errors
+    ///
+    /// Returns the session backend's error if saving fails. The token stays in
+    /// memory and the periodic saver retries.
+    pub async fn save_future_auth_token(&self, token: Vec<u8>) -> Result<(), InvocationError> {
+        *self.inner.future_auth_token.lock() = Some(token);
+        self.save_session().await.inspect_err(|_| {
+            self.mark_session_snapshot_dirty();
+        })
+    }
+
     /// Sign out and invalidate the current session.
     ///
-    /// If Telegram returns a `future_auth_token`, it is stored in-memory and
-    /// included in the persisted session on the next [`Client::save_session`]
-    /// call. It is then included automatically on the next
+    /// The session is saved before this returns. A `future_auth_token` from
+    /// Telegram replaces the stored one; otherwise the stored one is kept. A failed save is logged and
+    /// does not fail the sign-out. The token is included automatically on the next
     /// [`Client::request_login_code`] call to skip code entry for this
     /// device. Telegram omits the token when the account has 2FA enabled.
     pub async fn sign_out(&self) -> Result<bool, InvocationError> {
@@ -399,9 +462,8 @@ impl Client {
                             tracing::debug!(
                                 "[ferogram::auth] received future_auth_token on logout"
                             );
+                            *self.inner.future_auth_token.lock() = lo.future_auth_token;
                         }
-                        *self.inner.future_auth_token.lock() = lo.future_auth_token;
-                        self.mark_session_snapshot_dirty();
                     }
                     Err(e) => {
                         tracing::debug!(
@@ -428,6 +490,11 @@ impl Client {
                 }
                 // Clear per-DC connect gates so fresh connections can be made after re-login.
                 self.inner.dc_connect_gates.lock().clear();
+                if let Err(e) = self.save_session().await {
+                    tracing::warn!("[ferogram::auth] could not save session after sign out: {e}");
+                    // Leave it for the periodic saver to retry.
+                    self.mark_session_snapshot_dirty();
+                }
                 Ok(true)
             }
             Err(e) if e.is("AUTH_KEY_UNREGISTERED") => Ok(false),
@@ -643,6 +710,11 @@ impl Client {
                         .welcomed
                         .store(true, std::sync::atomic::Ordering::SeqCst);
                     let _ = self.sync_pts_state().await;
+                    if let Some(t) = a.future_auth_token
+                        && let Err(e) = self.save_future_auth_token(t).await
+                    {
+                        tracing::warn!("[ferogram::auth] could not save future_auth_token: {e}");
+                    }
                 }
                 Ok((vec![], 0))
             }
@@ -769,6 +841,11 @@ impl Client {
                         .welcomed
                         .store(true, std::sync::atomic::Ordering::SeqCst);
                     let _ = self.sync_pts_state().await;
+                    if let Some(t) = a.future_auth_token
+                        && let Err(e) = self.save_future_auth_token(t).await
+                    {
+                        tracing::warn!("[ferogram::auth] could not save future_auth_token: {e}");
+                    }
                     Ok(LoginTokenOutcome::Done(Some(name)))
                 }
                 tl::enums::auth::Authorization::SignUpRequired(_) => {
