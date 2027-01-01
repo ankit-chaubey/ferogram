@@ -186,10 +186,11 @@ fn next_updates_deadline() -> Instant {
     Instant::now() + defs::NO_UPDATES_TIMEOUT
 }
 
-fn update_sort_key(update: &tl::enums::Update) -> i32 {
+// Server values are untrusted, so pts arithmetic is widened to i64.
+fn update_sort_key(update: &tl::enums::Update) -> i64 {
     match PtsInfo::from_update(update) {
-        Some(info) => info.pts - info.count,
-        None => NO_PTS,
+        Some(info) => i64::from(info.pts) - i64::from(info.count),
+        None => i64::from(NO_PTS),
     }
 }
 
@@ -550,7 +551,7 @@ impl MessageBoxes {
 
         // Check seq for Updates / UpdatesCombined containers.
         if seq_start != NO_SEQ {
-            match (self.seq + 1).cmp(&seq_start) {
+            match (i64::from(self.seq) + 1).cmp(&i64::from(seq_start)) {
                 Ordering::Equal => {} // apply
                 Ordering::Greater => {
                     tracing::debug!(
@@ -617,17 +618,28 @@ impl MessageBoxes {
                 continue;
             }
 
+            let Some(start_pts) = info.pts.checked_sub(info.count) else {
+                tracing::warn!(
+                    "[ferogram::msgbox] invalid pts for {:?} (pts={}, count={})",
+                    info.key,
+                    info.pts,
+                    info.count
+                );
+                self.try_begin_get_diff(info.key);
+                continue;
+            };
+
             let mut gap_deadline = None;
 
             self.force_update_entry(
                 LiveEntry {
                     key: info.key,
-                    pts: info.pts - info.count,
+                    pts: start_pts,
                     deadline,
                     possible_gap: None,
                 },
                 |entry| {
-                    match (entry.pts + info.count).cmp(&info.pts) {
+                    match (i64::from(entry.pts) + i64::from(info.count)).cmp(&i64::from(info.pts)) {
                         Ordering::Equal => {
                             // Normal in-order update.
                             entry.pts = info.pts;
@@ -672,7 +684,8 @@ impl MessageBoxes {
                         while let Some(gap_update) = gap.updates.pop() {
                             let gap_info = PtsInfo::from_update(&gap_update)
                                 .expect("only updates with pts may be buffered as gaps");
-                            match (entry.pts + gap_info.count).cmp(&gap_info.pts) {
+                            let next = i64::from(entry.pts) + i64::from(gap_info.count);
+                            match next.cmp(&i64::from(gap_info.pts)) {
                                 Ordering::Equal => {
                                     entry.pts = gap_info.pts;
                                     result.push(gap_update);

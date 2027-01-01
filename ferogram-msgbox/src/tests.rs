@@ -930,3 +930,31 @@ fn test_channel_too_long_untracked_uses_given_pts() {
     assert_eq!(id, 111);
     assert_eq!(diff.pts, 500);
 }
+
+#[test]
+fn test_extreme_pts_values_do_not_overflow() {
+    reset_time();
+    let values = [i32::MIN, -1, 0, 1, i32::MAX];
+    for local in values {
+        for pts in values {
+            for pts_count in values {
+                let mut boxes = MessageBoxes::new();
+                boxes.set_state(state(100, i32::MAX, local, 0));
+                let update = tl::enums::Update::DeleteMessages(tl::types::UpdateDeleteMessages {
+                    messages: Vec::new(),
+                    pts,
+                    pts_count,
+                });
+                let _ = boxes.process_updates(UpdatesLike::Updates(Box::new(
+                    tl::enums::Updates::Updates(tl::types::Updates {
+                        updates: vec![update.clone(), update],
+                        users: Vec::new(),
+                        chats: Vec::new(),
+                        date: 101,
+                        seq: i32::MIN,
+                    }),
+                )));
+            }
+        }
+    }
+}
